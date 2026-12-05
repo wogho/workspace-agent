@@ -62,43 +62,28 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 
 | 영역 | 담당 | 하는 일 | 핵심 기술 |
 |:---|:---|:---|:---|
-| **스마트스토어** | AI 직원 17명 | 관측·비교 → 등록 → 이행 → 회계 | Django · PostgreSQL · n8n · Hermes |
-| **블로그** | Chloe | 기술·교육 글 기획·작성 | Tistory |
-| **개인 업무** | Tess | 체험단 · 청약 · 이력서 | Chrome 자동화 · k-jobscore |
-| **인프라** | Mason · Liam | 자동화 · 감시 · 백업 · 배포 | systemd · Docker · Terraform |
-| **AI 보안** | Alex | 탐지 · 차단 · 정기 판독 | Suricata · osquery · YARA · Sigma |
+| **[스마트스토어](https://smartstore.naver.com/opengamingworld)** | AI 직원 17명 | 관측·비교 → 등록 → 이행 → 회계 | Django · PostgreSQL · n8n · Hermes |
+| **[블로그](https://noong2.tistory.com/)** | Chloe | 기술·교육 글 기획·작성 | Tistory |
+| **[개인 업무](docs/TESS.md)** | Tess | 체험단 · 청약 · 이력서 | Chrome 자동화 · k-jobscore · k-skill |
+| **[인프라](docs/FLOWMAP.md)** | Mason · Liam | 자동화 · 감시 · 백업 · 배포 | systemd · Docker · Terraform |
+| **[AI 보안](#ai-보안-도입-배경)** | Alex | 탐지 · 차단 · 정기 판독 | Suricata · osquery · YARA · Sigma |
 
-### 영역별 업무
-
-| 영역 | 항목 | 내용 |
-|:---|:---|:---|
-| **스마트스토어** | 관측 | 상품 정보를 24시간 관측하고, 경쟁가를 2시간마다 비교한다(판매 실적 상품 우선) |
-| | 판정 | 같은 상품인지는 AI가 판단하고, 이익·가격 계산은 코드가 한다 |
-| | 스토어 | 판정 결과로 판매·품절·가격을 반영하고, 새 상품을 발굴·등록한다 |
-| | 주문 | 주문을 2분마다 조회해 이행하고 고객에게 전달한다 |
-| | 회계 | 정산·장부·월 마감, 지휘본부(COO·CTO·CFO·CSO)의 일일·주간 점검과 조언 |
-| **블로그** | 글쓰기 | 기술·교육 글 기획과 작성, 옛 글 정리·보강 |
-| | 분석 | 검색 노출 추적과 성장 계획 |
-| **개인 업무** | 체험단 | 미신청 항목을 찾아 규칙대로 옵션을 골라 신청하고, 일일 브리핑·당첨 알림 |
-| | 청약 | 공공 임대주택 공고 중 **접수중**인 것만 3일마다 찾아 알림 |
-| | 이력서 | 조건에 맞는 채용 공고를 모아 업무 웹에 정리 — 점수는 [k-jobscore](https://github.com/wogho/k-jobscore) |
-| | 설문 | 받은 설문에 응답·제출(필수 동의만, 보안문자는 풀지 않음), 이벤트 댓글 작성 |
-| **인프라** | 업무 웹 | Django 업무 웹, PostgreSQL 정본, React 운영 화면 |
-| | 자동화 | n8n 예약·알림 라우팅, systemd 정기 작업, 상주 실행기 |
-| | 감시 | 15분마다 업무 단계의 기한·멈춤을 확인해 팀 채널로 알림, 작업 흐름 지도 매일 갱신 |
-| | AI 실행 | 직원별 모델·계정 배정, 사용량·혼잡 감시와 자동 전환 |
-| | 백업 | 암호화 일일 백업, 주간 복원 시험, 재해 복구(Terraform) |
-| | 배포 | 회귀 시험 1,080여 개를 통과해야 배포, 운영 원본은 비공개 저장소 |
-| **AI 보안** | 네트워크 | Suricata — 네트워크 침입 탐지(IDS) |
-| | 호스트 | auditd · osquery — 커널 감사 기록, 호스트 상태 정기 질의 |
-| | 파일·로그 | YARA · Sigma — 악성 파일 패턴 검사, 로그 탐지 규칙 평가 |
-| | 차단 | fail2ban · nftables — 반복 공격 차단, 공개 차단 목록, 지역 접근 제한 |
-| | AI 판독 | Alex가 일일·주간·월간·분기 점검 결과를 요약해 보고 — 차단·정리는 사람 승인 뒤에만 |
-
-- 바로가기: [스마트스토어](https://smartstore.naver.com/opengamingworld) · [블로그](https://noong2.tistory.com/) · [개인 업무(Tess)](docs/TESS.md) · [작업 흐름 지도](docs/FLOWMAP.md) · [SRE 기록](docs/SRE.md)
-- Tess는 Smartstore와 별개인 개인 업무 AI다.
+- 청약 공고 조회는 [k-skill](https://github.com/NomaDamas/k-skill)(MIT)의 LH·SH 공고 검색 스킬을 참고해 같은 공식 공고 주소를 직접 읽는다.
+  채용 공고 점수는 공개 오픈소스 [k-jobscore](https://github.com/wogho/k-jobscore)가 맡는다.
 - 공개하지 않는 것: 거래 데이터, 인증정보, 계정 식별자, 고객정보, 판매 채널별 자료, 주문이행 스킬 본문,
-  보안 탐지 규칙·차단 목록·점검 항목, 서버를 특정할 수 있는 값.
+  보안 탐지 규칙·차단 목록·점검 항목, 침해 지표(IP 등), 서버를 특정할 수 있는 값.
+
+### AI 보안 도입 배경
+
+2026-10-27, 서버 CPU 부하가 평소의 약 4배로 오른 것을 계기로 침해를 확인했다.
+
+| 구분 | 내용 |
+|:---|:---|
+| **침투 경로** | 인터넷에 공개된 Git 호스팅 서비스 **Gitea**(회원가입 개방). 저장소 쓰기 권한으로 서버 쪽 Git 훅을 심는 취약점 **CVE⁠-⁠2026⁠-⁠60004**로 침투한 것으로 강하게 추정(포렌식 확정은 불가) |
+| **악성 채굴** | Gitea 실행 계정으로 **Monero 채굴기**가 정상 프로세스 이름으로 위장해 상주(8월 말~9월부터). 감시 프로세스·예약 작업으로 재실행, 원격제어 에이전트도 함께 설치 |
+| **omniroute** | AI 모델 중계 서비스 **omniroute**의 원격 명령 실행 취약점 **CVE⁠-⁠2026⁠-⁠88062**(CVSS 9.5)를 노린 요청이 실제로 52건 관측됐다 — 로그인 요구 설정 덕분에 전부 거부. 자격 증명 노출 취약점 **CVE⁠-⁠2026⁠-⁠116634**는 버전 범위에 들었으나 조건(로그인 꺼짐)에 해당하지 않았다 |
+| **봉쇄** | Gitea와 실행 계정 제거, 악성 통신 차단, 불필요한 서비스·포트 정리, 클라우드 메타데이터 v1 비활성화, omniroute 철수, 커널·패키지 업데이트 |
+| **결과** | 탐지 계층(Suricata·auditd·osquery·YARA·Sigma·fail2ban)과 AI 직원 Alex의 정기 판독을 도입 — 탐지 규칙은 이 사고의 실제 증거로 양성·음성 시험을 거친다 |
 
 ## 설계 원칙 — 코드 + AI 운영
 
@@ -121,13 +106,13 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 
 | 원칙 | 코드가 하는 일 | AI가 하는 일 | 측정한 효과 |
 |---|---|---|---|
-| **AI는 판단만, 계산·기록은 코드** | 후보 검색·순이익 계산·기록 작성·규칙 판정 | 같은 상품인지 등 후보 판정만 답함 | 판정 토큰 **−70%**, 시간 **−79%**, 품질 유지 |
-| **읽는 양 줄이기** | 스킬을 목차 + 절 파일로 나누고 작업별로 필요한 절만 지정 | 지정된 절만 읽음 | 입력 토큰 −68% |
-| **모델·계정은 코드가 운영** | 사용량으로 계정 자동 배정, 한도·혼잡·차단 구분 전환, 모델 이름 변경 자동 학습 | 주 모델(Gemini 4 Hydrogen High)로 판단 | 실행 시간 **−60%**, 실행 토큰 **−32%**, 성공률 100% |
-| **기다림·반복 기동 없애기** | 묶음 질의·묶음 계산, 자주 도는 작업은 상주 실행기 | — | 감시 1회 106초 → **44초** |
-| **완료는 근거로 확인** | 작업 시각·관측·변경 기록을 대조해 상태 전이 | '완료' 보고 | 거짓 완료 차단 |
-| **의심 → 판정 → 규칙 승격** | 반복되는 AI 판단을 규칙으로 옮겨 사전 차단 | 새 유형만 판정 | 같은 판단의 반복 호출 감소 |
-| **고칠 때마다 재발 감시** | 원인 수정과 함께 감시 항목·회귀 시험 추가 | — | 회귀 시험 1,070여 개 통과해야 배포 |
+| **판⁠단⁠만⁠ ⁠A⁠I** | 후보 검색·순이익 계산·기록 작성·규칙 판정 | 같은 상품인지 등 후보 판정만 답함 | 판정 토큰 **−70%**, 시간 **−79%**, 품질 유지 |
+| **읽⁠는⁠ ⁠양⁠ ⁠줄⁠이⁠기** | 스킬을 목차 + 절 파일로 나누고 작업별로 필요한 절만 지정 | 지정된 절만 읽음 | 입력 토큰 −68% |
+| **모⁠델⁠·⁠계⁠정⁠ ⁠운⁠영** | 사용량으로 계정 자동 배정, 한도·혼잡·차단 구분 전환, 모델 이름 변경 자동 학습 | 주 모델(Gemini 4 Hydrogen High)로 판단 | 실행 시간 **−60%**, 실행 토큰 **−32%**, 성공률 100% |
+| **반⁠복⁠ ⁠기⁠동⁠ ⁠제⁠거** | 묶음 질의·묶음 계산, 자주 도는 작업은 상주 실행기 | — | 감시 1회 106초 → **44초** |
+| **근⁠거⁠로⁠ ⁠완⁠료** | 작업 시각·관측·변경 기록을 대조해 상태 전이 | '완료' 보고 | 거짓 완료 차단 |
+| **규⁠칙⁠ ⁠승⁠격** | 반복되는 AI 판단을 규칙으로 옮겨 사전 차단 | 새 유형만 판정 | 같은 판단의 반복 호출 감소 |
+| **재⁠발⁠ ⁠감⁠시** | 원인 수정과 함께 감시 항목·회귀 시험 추가 | — | 회귀 시험 1,070여 개 통과해야 배포 |
 
 ## 기술 스택
 
@@ -158,7 +143,7 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
       <td align="center"><img src="https://img.shields.io/badge/Slack-4A154B?style=flat-square&logo=slack&logoColor=white" height="32" alt="Slack" /><br/><sub>Slack</sub></td>
     </tr>
     <tr>
-      <td align="center"><strong>브라우저·<br/>보안확인</strong></td>
+      <td align="center"><strong>브⁠라⁠우⁠저<br/>보⁠안⁠확⁠인</strong></td>
       <td align="center"><img src="https://img.shields.io/badge/Chrome%2FCDP-4285F4?style=flat-square&logo=googlechrome&logoColor=white" height="32" alt="Chrome CDP" /><br/><sub>Chrome/CDP</sub></td>
       <td align="center"><img src="https://img.shields.io/badge/Stage%201-Byparr-7C3AED?style=flat-square" height="32" alt="Byparr" /><br/><sub>1차 Byparr</sub></td>
       <td align="center"><img src="https://img.shields.io/badge/Stage%202-Patchright-2EAD33?style=flat-square" height="32" alt="Patchright" /><br/><sub>2차 Patchright</sub></td>
@@ -166,12 +151,28 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
       <td align="center"><img src="https://img.shields.io/badge/Stage%204-Code%20Checkbox-111827?style=flat-square" height="32" alt="Code checkbox" /><br/><sub>4차 코드 체크박스</sub></td>
     </tr>
     <tr>
-      <td align="center"><strong>운영·<br/>검증</strong></td>
+      <td align="center"><strong>운⁠영<br/>검⁠증</strong></td>
       <td align="center"><img src="https://cdn.simpleicons.org/ubuntu/E95420" width="32" alt="Ubuntu" /><br/><sub>Ubuntu · systemd</sub></td>
       <td align="center"><img src="https://cdn.simpleicons.org/docker/2496ED" width="32" alt="Docker" /><br/><sub>Docker</sub></td>
       <td align="center"><img src="https://img.shields.io/badge/Regression%20Gate-0F766E?style=flat-square" height="32" alt="Regression gate" /><br/><sub>회귀 시험 게이트</sub></td>
       <td align="center"><img src="https://cdn.simpleicons.org/terraform/844FBA" width="32" alt="Terraform" /><br/><sub>Terraform</sub></td>
       <td align="center"><img src="https://cdn.simpleicons.org/git/F05032" width="32" alt="Git" /><br/><sub>Git</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><strong>AI<br/>보안</strong></td>
+      <td align="center"><img src="https://img.shields.io/badge/Suricata-EF3B2D?style=flat-square" height="32" alt="Suricata" /><br/><sub>Suricata</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/auditd-334155?style=flat-square" height="32" alt="auditd" /><br/><sub>auditd</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/osquery-000000?style=flat-square" height="32" alt="osquery" /><br/><sub>osquery</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/YARA-7C3AED?style=flat-square" height="32" alt="YARA" /><br/><sub>YARA</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/Sigma-0F766E?style=flat-square" height="32" alt="Sigma · fail2ban" /><br/><sub>Sigma · fail2ban</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><strong>블⁠로⁠그<br/>개⁠인⁠ ⁠업⁠무</strong></td>
+      <td align="center"><img src="https://img.shields.io/badge/Tistory-EB531F?style=flat-square" height="32" alt="Tistory" /><br/><sub>Tistory</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/k--jobscore-2563EB?style=flat-square" height="32" alt="k-jobscore" /><br/><sub>k-jobscore</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/Chrome%2FCDP-4285F4?style=flat-square" height="32" alt="Chrome/CDP" /><br/><sub>Chrome/CDP</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/Slack%20Bot-4A154B?style=flat-square" height="32" alt="Slack 봇" /><br/><sub>Slack 봇</sub></td>
+      <td align="center"><img src="https://img.shields.io/badge/Public%20API-0F766E?style=flat-square" height="32" alt="공공 공고 API" /><br/><sub>공공 공고 API</sub></td>
     </tr>
   </table>
 </div>
@@ -180,6 +181,35 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
   <sub>업무 데이터는 DB 정본으로 관리하고, AI 판단·워크플로·브라우저 실행·사람의 승인을 명시적으로 분리한다.</sub>
 </p>
 
+
+### AI 직원별 기술 스택
+
+모든 직원 공통: **Hermes Agent**(Tess는 전용 대화 런타임) · **agy CLI** · **Slack Socket Mode** · **Claw3D 통합 사무실** ·
+비상 시 **Copilot GPT**로 자동 전환. 숫자 계산은 모든 직원이 공통 계산 도구(코드)를 쓴다.
+
+| 영⁠역 | 직원 | 역할 | 모델 | 주요 기술·도구 |
+|:---|:---|:---|:---|:---|
+| 스⁠마⁠트⁠스⁠토⁠어 | Olivia | COO · 교차 검증 | GPT-6 Luna | 점검 자료 · 오탐 감사 · 업무 API |
+| | Ethan | CTO · 품질 점검 | GPT-6 Luna | 변경 관리 · 기술 지도 · SRE 지표 |
+| | Sophia | CFO · 가격 조언 | GPT-6 Luna | 이익 계산 도구 · 경쟁 동향 |
+| | Daniel | CSO · 전략 조언 | GPT-6 Luna | 공공데이터 API · 정책 공고 |
+| | Mia | 상품 등록·장부 | Gemini 4 Hydrogen | 커머스 API · Chrome/CDP · SEO |
+| | Noah | 관측·발굴 | Gemini 4 Hydrogen | Chrome/CDP · Byparr · Patchright |
+| | Ava | 경쟁가 2차 판정 | Gemini 4 Hydrogen | 쇼핑 검색 · 판정 도구 |
+| | Grace | 상품 트리 | Gemini 4 Hydrogen | Steam 공식 자료 · 장부 API |
+| | Mason | 배포·서비스 | Gemini 4 Hydrogen | systemd · Docker · Git |
+| | Liam | 백업·복구 | Gemini 4 Hydrogen | 암호화 백업 · rclone · Terraform |
+| | Emma | 주문 관제 | Gemini 4 Hydrogen | 커머스 API · 작업함 |
+| | Lucas | 이행 모니터링 | Gemini 4 Hydrogen | 계정 상태 점검 · 세션 임대 |
+| | James | 주문 이행 | Gemini 4 Hydrogen | Chrome/CDP · 보안확인 4단계 |
+| | Leo | 고객 전달 | Gemini 4 Hydrogen | 메일 발송 · 전달 확인 |
+| | Nora | 원장·원가 | Gemini 4 Hydrogen | 회계 웹 · 월 마감 |
+| | Henry | 정산·세금계산서 | Gemini 4 Hydrogen | 정산 API · 입금 대조 |
+| | Ella | 원본 분류 | Gemini 4 Hydrogen | 장부 표준화 · 승인 CSV |
+| 블⁠로⁠그 | Chloe | 기술·교육 블로그 | Gemini 4 Hydrogen | Tistory · SEO 추적 |
+| A⁠I⁠ ⁠보⁠안 | Alex | 보안·용량 점검 | Gemini 4 Hydrogen | Suricata · osquery · YARA · Sigma |
+| 개⁠인⁠ ⁠업⁠무 | Tess | 체험단·청약·이력서 | Gemini 4 Hydrogen | Chrome/CDP · k-jobscore |
+
 <details open>
 <summary><strong>계층별 기술과 설계 포인트</strong></summary>
 
@@ -187,45 +217,65 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 
 | 계층 | 기술 | 설계 포인트 |
 |---|---|---|
-| 업무 백엔드·API | **Django 5.2 LTS + DRF** | 모듈형 단일 백엔드, 범용 SQL 대신 역할별 업무 단위 API만 AI에 노출 |
-| 정본 DB | **PostgreSQL** | 주문·이행·정산·감사 이력의 정본. 유니크·`CHECK`·상태 전이로 중복과 잘못된 전이를 DB에서 막음 |
-| 워크플로 | **n8n** | 예약·외부 연결·Slack/메일 알림만. 거래 상태의 정본이 아님 |
-| 계산기 | **공통 계산 도구(`ss-margin`)** | 순이익·환산은 이 도구만 계산 — AI 직원은 숫자를 직접 계산하지 않음, 묶음 계산 지원 |
-| 웹 화면 | **React + TypeScript + Vite** | 모니터링·상품 장부(100개씩 페이지)·회계·작업 상태, TOTP 2단계 인증 |
+| 백⁠엔⁠드⁠·⁠A⁠P⁠I | **Django 5.2 LTS + DRF** | 모듈형 단일 백엔드, 범용 SQL 대신 역할별 업무 단위 API만 AI에 노출 |
+| 정⁠본⁠ ⁠D⁠B | **PostgreSQL** | 주문·이행·정산·감사 이력의 정본. 유니크·`CHECK`·상태 전이로 중복과 잘못된 전이를 DB에서 막음 |
+| 워⁠크⁠플⁠로 | **n8n** | 예약·외부 연결·Slack/메일 알림만. 거래 상태의 정본이 아님 |
+| 계⁠산⁠기 | **공통 계산 도구(`ss-margin`)** | 순이익·환산은 이 도구만 계산 — AI 직원은 숫자를 직접 계산하지 않음, 묶음 계산 지원 |
+| 웹⁠ ⁠화⁠면 | **React + TypeScript + Vite** | 모니터링·상품 장부(100개씩 페이지)·회계·작업 상태, TOTP 2단계 인증 |
 
 **AI 직원·모델**
 
 | 계층 | 기술 | 설계 포인트 |
 |---|---|---|
-| 직원 런타임 | **Hermes Agent** | 17개 프로필을 독립 실행 단위로, 역할 문서·스킬·세션·인계 분리 |
-| 실무 모델 | **agy · Gemini 4 Hydrogen High** | 계정 풀을 사용량으로 자동 배정, 혼잡 때만 Medium, 모델 이름 변경 자동 학습 |
-| 지휘본부·비상 모델 | **GitHub Copilot · GPT-6 Luna** | 지휘본부 4명의 주 모델, 모든 Gemini 계정 소진 때 전 사원 비상 모델 |
-| 직원 운영 화면 | **Claw3D + Kanban + WebSocket** | 직원 레지스트리·세션·작업 카드·인계 상태 |
-| 결정 게이트 | **Slack Socket Mode** | 진행·예외·사용자 결정. 키·이메일 원문·결제정보는 메시지에 넣지 않음 |
+| 직⁠원⁠ ⁠런⁠타⁠임 | **Hermes Agent** | 직원 프로필을 독립 실행 단위로(Smartstore 17 · Chloe · Alex), 역할 문서·스킬·세션·인계 분리. Tess는 전용 대화 런타임 |
+| 실⁠무⁠ ⁠모⁠델 | **agy · Gemini 4 Hydrogen High** | 16명의 주 모델. 계정 풀을 사용량으로 자동 배정, 혼잡 때만 Medium, 모델 이름 변경 자동 학습 |
+| 비⁠상⁠ ⁠모⁠델 | **GitHub Copilot · GPT-6 Luna** | 지휘본부 4명의 주 모델, 모든 Gemini 계정 소진 때 전 사원 비상 모델 |
+| 운⁠영⁠ ⁠화⁠면 | **Claw3D + Kanban + WebSocket** | 직원 레지스트리·세션·작업 카드·인계 상태 |
+| 결⁠정⁠ ⁠게⁠이⁠트 | **Slack Socket Mode** | 진행·예외·사용자 결정. 키·이메일 원문·결제정보는 메시지에 넣지 않음 |
 
 **브라우저·보안확인**
 
 | 단계 | 기술 | 설계 포인트 |
 |---|---|---|
-| 기본 관측 | **Chrome/CDP + `ss-*` 도구** | 역할별 전용 세션. 보안확인을 감지하면 코드 요청을 멈추고 탭·작업 위치를 보존 |
-| 1차 | **Byparr** | 격리 브라우저로 같은 공개 페이지의 구조화 데이터 확인. 성공하면 회차의 남은 페이지도 Byparr |
-| 2차 | **Patchright** | 전용 프로필 격리 브라우저. 확인 위젯은 실제 마우스 이벤트로 최대 3번, 그림 문제면 누르지 않음 |
-| 3차 | **agy 브라우저 · Gemini 4 Hydrogen** | 기존 탭의 단순 확인 요소만 처리, 코드가 페이지를 재검증 |
-| 4차 | **코드 체크박스** | 확인 위젯을 코드가 직접 처리, 같은 탭에 상품 제목·가격이 보이면 통과 |
-| 전환·감시 | **Python watcher + systemd + 상태 기록** | 단계 전환·정확한 커서 재개. 실패·안전 중단만 별도 알림 |
+| 기⁠본⁠ ⁠관⁠측 | **Chrome/CDP + `ss-*` 도구** | 역할별 전용 세션. 보안확인을 감지하면 코드 요청을 멈추고 탭·작업 위치를 보존 |
+| 1⁠차 | **Byparr** | 격리 브라우저로 같은 공개 페이지의 구조화 데이터 확인. 성공하면 회차의 남은 페이지도 Byparr |
+| 2⁠차 | **Patchright** | 전용 프로필 격리 브라우저. 확인 위젯은 실제 마우스 이벤트로 최대 3번, 그림 문제면 누르지 않음 |
+| 3⁠차 | **agy 브라우저 · Gemini 4 Hydrogen** | 기존 탭의 단순 확인 요소만 처리, 코드가 페이지를 재검증 |
+| 4⁠차 | **코드 체크박스** | 확인 위젯을 코드가 직접 처리, 같은 탭에 상품 제목·가격이 보이면 통과 |
+| 전⁠환⁠·⁠감⁠시 | **Python watcher + systemd + 상태 기록** | 단계 전환·정확한 커서 재개. 실패·안전 중단만 별도 알림 |
 
 **운영·검증·보안**
 
 | 계층 | 기술 | 설계 포인트 |
 |---|---|---|
-| 서비스 운영 | **Ubuntu · systemd · Docker** | 서비스별 책임·재기동 경계 분리, 자주 도는 작업은 상주 실행기(Django 한 번 기동, 회차마다 fork) |
-| 회귀 시험 게이트 | **Django test runner + `ss-selftest`** | 가격 계산·알림 분류·인계 상태·지난 사고 재현 시험 1,070여 개 — 실패하면 배포 차단, 알림 문구 원본과 운영 워크플로 불일치도 실패 |
-| 감시·알림 | **systemd timer + JSON Lines outbox + Node.js 알림 렌더러** | 장기 대기·관측 중단·계정 차단 경고, 사건별 Slack 스레드, 인프라 채널엔 최종 실패만 |
-| AI 완료 검증 | **업무 도구 단계 검사 + 근거 대조** | 작업 시각·관측·변경 기록 같은 근거가 없으면 '완료'를 거부 |
-| 데이터 처리 | **orjson** | 장부 JSON 필드 읽기 가속(결과는 기존 방식과 동일하게 검증) |
-| 운영 문서 이력 | **Git(비공개 저장소)** | 운영 정본·결정 기록 버전 관리, 동기화 지연 감시 |
-| 재해 복구 | **Terraform** | 서버 재구성 정의를 주기적으로 생성 |
-| 공공 데이터 | **공공데이터포털·정책 공고 API** | 전략 담당 AI는 읽기만, 신청·계약은 사람 |
+| 서⁠비⁠스⁠ ⁠운⁠영 | **Ubuntu · systemd · Docker** | 서비스별 책임·재기동 경계 분리, 자주 도는 작업은 상주 실행기(Django 한 번 기동, 회차마다 fork) |
+| 배⁠포⁠ ⁠관⁠문 | **Django test runner + `ss-selftest`** | 가격 계산·알림 분류·인계 상태·지난 사고 재현 시험 1,070여 개 — 실패하면 배포 차단, 알림 문구 원본과 운영 워크플로 불일치도 실패 |
+| 감⁠시⁠·⁠알⁠림 | **systemd timer + JSON Lines outbox + Node.js 알림 렌더러** | 장기 대기·관측 중단·계정 차단 경고, 사건별 Slack 스레드, 인프라 채널엔 최종 실패만 |
+| A⁠I⁠ ⁠완⁠료⁠ ⁠검⁠증 | **업무 도구 단계 검사 + 근거 대조** | 작업 시각·관측·변경 기록 같은 근거가 없으면 '완료'를 거부 |
+| 데⁠이⁠터⁠ ⁠처⁠리 | **orjson** | 장부 JSON 필드 읽기 가속(결과는 기존 방식과 동일하게 검증) |
+| 문⁠서⁠ ⁠이⁠력 | **Git(비공개 저장소)** | 운영 정본·결정 기록 버전 관리, 동기화 지연 감시 |
+| 재⁠해⁠ ⁠복⁠구 | **Terraform** | 서버 재구성 정의를 주기적으로 생성 |
+| 공⁠공⁠ ⁠데⁠이⁠터 | **공공데이터포털·정책 공고 API** | 전략 담당 AI는 읽기만, 신청·계약은 사람 |
+
+**AI 보안**
+
+| 계층 | 기술 | 설계 포인트 |
+|---|---|---|
+| 네⁠트⁠워⁠크 | **Suricata** | 네트워크 침입 탐지(IDS), 자원 상한을 둔 상시 감시 |
+| 호⁠스⁠트⁠ ⁠감⁠사 | **auditd · osquery** | 커널 감사 기록, 호스트 상태 정기 질의 |
+| 파⁠일⁠·⁠로⁠그 | **YARA · Sigma** | 악성 파일 패턴, 로그 탐지 규칙을 서버 안에서 평가(규칙마다 양성·음성 자체 시험) |
+| 접⁠근⁠ ⁠차⁠단 | **fail2ban · nftables** | 반복 공격 차단, 공개 차단 목록, 지역 단위 접근 제한 |
+| A⁠I⁠ ⁠판⁠독 | **Alex(Hermes)** | 수집은 코드, 판독·요약은 AI, 차단·정리는 사람 승인 뒤 |
+
+**블로그·개인 업무**
+
+| 계층 | 기술 | 설계 포인트 |
+|---|---|---|
+| 블⁠로⁠그 | **Tistory + Chloe(Hermes)** | 글 기획·작성·옛 글 개편, 검색 노출 추적 |
+| 채⁠용⁠ ⁠공⁠고 | **k-jobscore(공개 오픈소스)** | 수집·상세 확인·적합도 점수를 코드로, 결과는 업무 웹 이력서 탭 |
+| 체⁠험⁠단⁠·⁠설⁠문 | **Chrome/CDP + 규칙 코드** | 옵션 선택은 규칙 코드, 규칙 밖이면 신청하지 않고 사유 기록 |
+| 청⁠약⁠ ⁠공⁠고 | **LH·SH 공식 공고 목록** | [k-skill](https://github.com/NomaDamas/k-skill) `lh-notice-search`·`sh-notice-search`가 쓰는 공식 주소를 직접 읽음. 접수중만, 신청 기간은 코드가 오늘과 비교 |
+| 대⁠화 | **Slack 봇 + 통합 사무실** | 대화는 계획 모드, 실행은 정해진 작업 서비스 |
 
 </details>
 
