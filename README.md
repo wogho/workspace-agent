@@ -25,6 +25,7 @@
   <a href="#전체-구성도">구성도</a> ·
   <a href="#cloudflare-turnstile-대응-구성">Turnstile 대응</a> ·
   <a href="#전체-ai-직원">전체 AI 직원</a> ·
+  <a href="#ai-보안">AI 보안</a> ·
   <a href="#공개-범위와-보안-정책">공개 범위</a>
 </p>
 
@@ -66,24 +67,12 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 | **[블로그](https://noong2.tistory.com/)** | Chloe | 기술·교육 글 기획·작성 | Tistory |
 | **[개인 업무](docs/TESS.md)** | Tess | 체험단 · 청약 · 이력서 | Chrome 자동화 · k-jobscore · k-skill |
 | **[인프라](docs/FLOWMAP.md)** | Mason · Liam | 자동화 · 감시 · 백업 · 배포 | systemd · Docker · Terraform |
-| **[AI 보안](#ai-보안-도입-배경)** | Alex | 탐지 · 차단 · 정기 판독 | Suricata · osquery · YARA · Sigma |
+| **[AI 보안](#ai-보안)** | Alex | 탐지 · 차단 · 정기 판독 | Suricata · osquery · YARA · Sigma |
 
 - 청약 공고 조회는 [k-skill](https://github.com/NomaDamas/k-skill)(MIT)의 LH·SH 공고 검색 스킬을 참고해 같은 공식 공고 주소를 직접 읽는다.
   채용 공고 점수는 공개 오픈소스 [k-jobscore](https://github.com/wogho/k-jobscore)가 맡는다.
 - 공개하지 않는 것: 거래 데이터, 인증정보, 계정 식별자, 고객정보, 판매 채널별 자료, 주문이행 스킬 본문,
   보안 탐지 규칙·차단 목록·점검 항목, 침해 지표(IP 등), 서버를 특정할 수 있는 값.
-
-### AI 보안 도입 배경
-
-2026-10-27, 서버 CPU 부하가 평소의 약 4배로 오른 것을 계기로 침해를 확인했다.
-
-| 구분 | 내용 |
-|:---|:---|
-| **침투 경로** | 인터넷에 공개된 Git 호스팅 서비스 **Gitea**(회원가입 개방). 저장소 쓰기 권한으로 서버 쪽 Git 훅을 심는 취약점 **CVE⁠-⁠2026⁠-⁠60004**로 침투한 것으로 강하게 추정(포렌식 확정은 불가) |
-| **악성 채굴** | Gitea 실행 계정으로 **Monero 채굴기**가 정상 프로세스 이름으로 위장해 상주(8월 말~9월부터). 감시 프로세스·예약 작업으로 재실행, 원격제어 에이전트도 함께 설치 |
-| **omniroute** | AI 모델 중계 서비스 **omniroute**의 원격 명령 실행 취약점 **CVE⁠-⁠2026⁠-⁠88062**(CVSS 9.5)를 노린 요청이 실제로 52건 관측됐다 — 로그인 요구 설정 덕분에 전부 거부. 자격 증명 노출 취약점 **CVE⁠-⁠2026⁠-⁠116634**는 버전 범위에 들었으나 조건(로그인 꺼짐)에 해당하지 않았다 |
-| **봉쇄** | Gitea와 실행 계정 제거, 악성 통신 차단, 불필요한 서비스·포트 정리, 클라우드 메타데이터 v1 비활성화, omniroute 철수, 커널·패키지 업데이트 |
-| **결과** | 탐지 계층(Suricata·auditd·osquery·YARA·Sigma·fail2ban)과 AI 직원 Alex의 정기 판독을 도입 — 탐지 규칙은 이 사고의 실제 증거로 양성·음성 시험을 거친다 |
 
 ## 설계 원칙 — 코드 + AI 운영
 
@@ -553,53 +542,26 @@ JSON Lines outbox에 append한다. 별도 전송기(`ss_alert_watch.py`)는 curs
 
 ### n8n 워크플로 구성도
 
-운영 중인 n8n 워크플로 16개(모두 활성)의 구성도다. `ss-n8n-snapshot`이 운영 n8n에서 워크플로를
-내보내 노드 이름·종류·연결과 HTTP 대상 종류(업무 API·Slack API)만 남긴 뒤, 같은 서버의 n8n
-미리보기 화면에서 다크 테마로 자동 캡처한다. 코드·URL 경로·헤더·채널 ID·자격증명·실행 데이터는
-그림에 들어가지 않으며, 워크플로가 바뀌면 바뀐 것만 다시 그린다.
+운영 중인 n8n 워크플로는 대부분 같은 모양이다: **예약 트리거 → 업무 API에 작업 키 전달 → 결과 확인 → 실패 시
+인프라팀 알림 → 알림 전달 확인.** 업무 판단은 업무 API 뒤의 AI 직원이 하고, n8n은 시각과 연결만 맡는다.
+워크플로별 구성도는 [`docs/N8N.md`](docs/N8N.md)에 모았다.
 
-대부분의 예약 흐름은 같은 모양이다: **예약 트리거 → 업무 API에 작업 키 전달 → 결과 확인 → 실패 시
-#ss-인프라팀 알림 → 알림 전달 확인.** 업무 판단은 업무 API 뒤의 AI 직원이 하고, n8n은 시각과 연결만
-맡는다.
-
-<table>
-  <tr><td colspan="2"><strong>주문·영업</strong></td></tr>
-  <tr>
-    <td align="center"><strong>주문 조회</strong><br><sub>2분마다 → 주문 관제(Emma)</sub><br><br><img src="docs/assets/n8n/ssOrderPoll0001.png" alt="주문 조회 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>네이버 가격 비교</strong><br><sub>2시간마다 → Ava</sub><br><br><img src="docs/assets/n8n/ssSalesMkt001.png" alt="네이버 가격 비교 n8n 흐름" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>새 상품 발굴 연쇄</strong><br><sub>5분마다 확인 → Noah</sub><br><br><img src="docs/assets/n8n/ssSalesDisc001.png" alt="새 상품 발굴 연쇄 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>신규 후보 비교</strong><br><sub>발굴 라운드 직후 → Ava</sub><br><br><img src="docs/assets/n8n/ssSalesNew0001.png" alt="신규 후보 비교 n8n 흐름" width="100%"></td>
-  </tr>
-  <tr><td colspan="2"><strong>플랫폼</strong></td></tr>
-  <tr>
-    <td align="center"><strong>플랫폼 장부 갱신</strong><br><sub>3시간마다 → Mia</sub><br><br><img src="docs/assets/n8n/ssPlatLedger01.png" alt="플랫폼 장부 갱신 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>등록 후보 바로 등록</strong><br><sub>5분마다 확인·순차 → Mia</sub><br><br><img src="docs/assets/n8n/ssPlatRegNow01.png" alt="등록 후보 바로 등록 n8n 흐름" width="100%"></td>
-  </tr>
-  <tr><td colspan="2"><strong>회계·지휘본부</strong></td></tr>
-  <tr>
-    <td align="center"><strong>회계팀 정기 업무</strong><br><sub>월초·월 마감·연간 신고 → Henry·Nora</sub><br><br><img src="docs/assets/n8n/ssAcctSchedule1.png" alt="회계팀 정기 업무 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>COO 일일 점검</strong><br><sub>매일 17:00 → Olivia</sub><br><br><img src="docs/assets/n8n/ssHqCooDaily001.png" alt="COO 일일 점검 n8n 흐름" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>CTO 일일 점검</strong><br><sub>매일 17:00 → Ethan</sub><br><br><img src="docs/assets/n8n/ssHqCtoDaily001.png" alt="CTO 일일 점검 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>CFO 주간 조언</strong><br><sub>월 17:00 → Sophia</sub><br><br><img src="docs/assets/n8n/ssHqCfoWeekly01.png" alt="CFO 주간 조언 n8n 흐름" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>CSO 주간 보고</strong><br><sub>월 17:00 → Daniel</sub><br><br><img src="docs/assets/n8n/ssHqCsoWeekly01.png" alt="CSO 주간 보고 n8n 흐름" width="100%"></td>
-    <td></td>
-  </tr>
-  <tr><td colspan="2"><strong>인프라·알림</strong></td></tr>
-  <tr>
-    <td align="center"><strong>일일 백업·복원 점검</strong><br><sub>매일 05:00 → Liam</sub><br><br><img src="docs/assets/n8n/ssInfraBackupDaily01.png" alt="일일 백업·복원 점검 n8n 흐름" width="100%"></td>
-    <td align="center"><strong>재해 복구 Terraform</strong><br><sub>3일마다 04:00 → Liam</sub><br><br><img src="docs/assets/n8n/ssInfraDr3d0001.png" alt="재해 복구 Terraform n8n 흐름" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>통합 알림 라우팅</strong><br><sub>알림 수신 → 팀별 분기 → 응답 확인</sub><br><br><img src="docs/assets/n8n/ssAlertsToMason1.png" alt="통합 알림 라우팅 n8n 흐름" width="100%"></td>
-    <td></td>
-  </tr>
-</table>
+| 구분 | 워크플로 | 주기 | 담당 |
+|:---|:---|:---|:---|
+| 주문·영업 | 주문 조회 | 2분마다 | Emma |
+| | 네이버 가격 비교 | 2시간마다 | Ava |
+| | 새 상품 발굴 연쇄 | 5분마다 확인 | Noah |
+| | 신규 후보 비교 | 발굴 라운드 직후 | Ava |
+| 플랫폼 | 플랫폼 장부 갱신 | 3시간마다 | Mia |
+| | 등록 후보 바로 등록 | 5분마다 확인 · 순차 | Mia |
+| 회계·지휘본부 | 회계팀 정기 업무 | 월초 · 월 마감 · 연간 신고 | Henry · Nora |
+| | COO 일일 점검 | 매일 17:00 | Olivia |
+| | CTO 일일 점검 | 매일 17:00 | Ethan |
+| | CFO 주간 조언 | 월요일 17:00 | Sophia |
+| | CSO 주간 보고 | 월요일 17:00 | Daniel |
+| 인프라·알림 | 일일 백업·복원 점검 | 매일 05:00 | Liam |
+| | 재해 복구 Terraform | 3일마다 04:00 | Liam |
+| | 통합 알림 라우팅 | 알림 수신 시 | 팀별 분기 → 응답 확인 |
 
 ### 운영 웹 프런트엔드
 
@@ -633,8 +595,13 @@ JSON Lines outbox에 append한다. 별도 전송기(`ss_alert_watch.py`)는 curs
 
 ### AI 모델·계정 구성
 
-현재 가동 구성을 모델 제공자와 역할별로 나누면 다음과 같다. 계정 이름·이메일·잔여량·
-인증 상태는 공개하지 않고, 계정 수와 역할 배정 구조만 공개한다.
+현재 가동 구성을 모델 제공자와 역할별로 나누면 다음과 같다. 계정 이메일·인증 정보는 공개하지 않고,
+계정 별칭과 역할 배정 구조만 공개한다. 아래는 업무 웹의 'AI 사원·모델' 화면이다 — 사원 → 계정 실시간 연결(5초마다)과
+계정별 주간·5시간 사용량을 보여 준다.
+
+<p align="center">
+  <img src="docs/assets/ai-staff-model.png" alt="AI 사원·모델 화면: 사원별 계정 실시간 연결과 계정 사용량" width="100%">
+</p>
 
 ```mermaid
 flowchart LR
@@ -663,6 +630,24 @@ flowchart LR
 - 주문 이행은 멈추지 않는 것을 원칙으로 한다. 혼잡·한도로 실패하면 5분·15분·이후 30분마다 무제한
   다시 넣고, 감시기가 빠진 이행 작업을 스스로 다시 넣는다. 다시 실행은 처음부터가 아니라 기록된 단계부터 이어서 한다.
 - 백업 모델에는 Gemini용 업무 지침을 고치지 않고 **모델별 보충 지침**만 앞에 붙인다.
+
+#### 컨텍스트 감시기
+
+사원마다 계정을 고정하지 않고, 컨텍스트 감시기가 사용량을 보고 사원을 계정에 배정한다. 사용량 수집(10분마다) 직후 다시 계산하고,
+사원 실행은 매번 최신 배정을 읽는다(실행 중인 작업은 시작한 계정으로 끝낸다).
+
+| 항목 | 방식 |
+|:---|:---|
+| **계⁠정⁠ ⁠여⁠력** | (주간 남은 양 − 비상 잔여 10%) ÷ 주간 초기화까지 남은 시간 — 곧 초기화돼 버려질 사용량이 많은 계정부터 쓴다 |
+| **사⁠원⁠ ⁠수⁠요** | 최근 24시간 계정 풀 사용 속도 × 그 사원의 토큰 비중 |
+| **배⁠정** | 주문 흐름은 한 계정에 모아 여력이 가장 큰 계정에, 나머지는 수요 큰 사원부터 — 영업팀은 주문 흐름 계정을 피해 한 계정이 막혀도 주문은 계속 |
+| **제⁠외** | 주간 10% 이하(비상 잔여), 5시간 15% 미만, 사용량을 30분 넘게 모르는 계정 |
+| **전⁠환** | 자주 옮기지 않는다(1시간 안에 바꿨거나 여력이 남으면 유지). 버려질 사용량이 크면 한 번에 한 사원만 옮긴다 |
+| **예⁠측** | 지금 속도로 72시간을 굴려 '모든 계정이 비상 잔여만 남는 시각'과 '모두 소진 시각'을 계산해 감시 항목으로 알린다 |
+
+**SRE와의 관계** — 컨텍스트 감시기는 AI 직원 인프라의 용량 관리다. 사용량 한도를 서비스 수준 지표처럼 재고,
+비상 잔여 10%를 오류 예산처럼 남겨 두며, 소진 시각 예측으로 장애 전에 알린다. 모델 전환·계정 추가 같은 개선의
+효과(주간 사용량 소모율 등)도 같은 사용량 기록으로 전후를 비교한다([SRE 기록](docs/SRE.md)).
 - `ss-agy-usage`가 계정별 사용량을 읽지만, 이 저장소에는 계정 식별자·이메일·토큰·실제 잔여량을 저장하지 않는다.
 - 화면 실행은 Chrome/CDP와 `ss-*` 도구만 사용한다.
 
@@ -791,11 +776,14 @@ workspace-agent/
 ├── .gitignore
 ├── docs/
 │   ├── assets/
+│   │   ├── ai-staff-model.png   # AI 사원·모델 화면(계정 메일 가림)
+│   │   ├── soc-dashboard.png    # 통합 보안 대시보드 요약(발견 목록 제외)
 │   │   ├── employee-network.svg
 │   │   ├── n8n/                  # 워크플로 구성도(ss-n8n-snapshot 자동 생성, 다크 테마)
 │   │   └── workspace-agent-hero.svg
 │   ├── SRE.md                # 코드 + AI 운영 최적화 기록(속도·토큰·효율·품질 전후 수치)
 │   ├── FLOWMAP.md            # 작업 흐름 지도 공개 요약(허용 목록 단계만, 그림 3장)
+│   ├── N8N.md                # n8n 워크플로 구성도(그림 모음)
 │   ├── TESS.md               # Tess(개인 업무 AI) 업무·구조
 │   ├── HISTORY.md            # 변경·철수 이력(README는 현재 상태만)
 │   ├── history/              # 이전 문서 보관
@@ -940,6 +928,37 @@ DB에서 복구할 수 있다. 이는 단순 자동화 스크립트와 달리 �
 공개 저장소에는 재현 가능한 구조와 비민감 계약만 두고, 운영 서버에는 비공개 환경변수,
 브라우저 세션, 인증 설정, 업무 스킬 본문을 둔다. 공개 가능한 설계와 운영 비밀을 분리하는
 저장소 경계를 명확히 한 것이 이 프로젝트의 중요한 운영 설계다.
+
+## AI 보안
+
+서버 보안은 보안 AI 직원 Alex가 맡는다. 탐지·수집은 오픈소스 도구와 코드가 하고, Alex는 결과를 읽어 의미와 사용자 할 일을
+보고한다. 차단·정리처럼 되돌리기 어려운 조치는 사람 승인 뒤에만 실행한다. 아래는 업무 웹의 통합 보안 대시보드(SOC) 요약 화면이다.
+
+<p align="center">
+  <img src="docs/assets/soc-dashboard.png" alt="통합 보안 대시보드(SOC) 요약 화면" width="100%">
+</p>
+
+| 계층 | 도구 | 하는 일 |
+|:---|:---|:---|
+| 네트워크 | Suricata | 네트워크 침입 탐지(IDS) |
+| 호스트 | auditd · osquery | 커널 감사 기록, 호스트 상태 정기 질의 |
+| 파일·로그 | YARA · Sigma | 악성 파일 패턴 검사, 로그 탐지 규칙 평가 |
+| 차단 | fail2ban · nftables | 반복 공격 차단, 공개 차단 목록, 지역 접근 제한 |
+| AI 판독 | Alex | 일일·주간·월간·분기 점검 결과를 요약해 보고 |
+
+탐지 규칙·차단 목록·점검 항목의 세부와 현재 발견 목록은 공개하지 않는다.
+
+### 도입 배경
+
+2026-10-27, 서버 CPU 부하가 평소의 약 4배로 오른 것을 계기로 침해를 확인했다.
+
+| 구분 | 내용 |
+|:---|:---|
+| **침투 경로** | 인터넷에 공개된 Git 호스팅 서비스 **Gitea**(회원가입 개방). 저장소 쓰기 권한으로 서버 쪽 Git 훅을 심는 취약점 **CVE⁠-⁠2026⁠-⁠60004**로 침투한 것으로 강하게 추정(포렌식 확정은 불가) |
+| **악성 채굴** | Gitea 실행 계정으로 **Monero 채굴기**가 정상 프로세스 이름으로 위장해 상주(8월 말~9월부터). 감시 프로세스·예약 작업으로 재실행, 원격제어 에이전트도 함께 설치 |
+| **omniroute** | AI 모델 중계 서비스 **omniroute**의 원격 명령 실행 취약점 **CVE⁠-⁠2026⁠-⁠88062**(CVSS 9.5)를 노린 요청이 실제로 52건 관측됐다 — 로그인 요구 설정 덕분에 전부 거부. 자격 증명 노출 취약점 **CVE⁠-⁠2026⁠-⁠116634**는 버전 범위에 들었으나 조건(로그인 꺼짐)에 해당하지 않았다 |
+| **봉쇄** | Gitea와 실행 계정 제거, 악성 통신 차단, 불필요한 서비스·포트 정리, 클라우드 메타데이터 v1 비활성화, omniroute 철수, 커널·패키지 업데이트 |
+| **결과** | 탐지 계층(Suricata·auditd·osquery·YARA·Sigma·fail2ban)과 AI 직원 Alex의 정기 판독을 도입 — 탐지 규칙은 이 사고의 실제 증거로 양성·음성 시험을 거친다 |
 
 ## 공개 범위와 보안 정책
 
