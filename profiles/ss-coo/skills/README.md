@@ -5,11 +5,11 @@
 | 스킬 | 공개 범위 |
 |---|---|
 | [`catalog-discovery-v1`](../../_shared/skills/catalog-discovery-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`competitor-price-audit`](competitor-price-audit/SKILL.md) | 본문 공개 |
+| [`competitor-price-audit`](competitor-price-audit/SKILL.md) | 공개 요약 |
 | [`external-site-lookup`](../../_shared/skills/external-site-lookup/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`legacy-ledger-reconcile`](../../_shared/skills/legacy-ledger-reconcile/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`naver-price-compare`](../../_shared/skills/naver-price-compare/SKILL.md) | 본문 공개 · 공용(여러 사원) |
+| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
+| [`naver-price-compare`](../../_shared/skills/naver-price-compare/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`observe-offer-v1`](../../_shared/skills/observe-offer-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`ss-audit-record`](../../_shared/skills/ss-audit-record/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`ss-business-api`](../../_shared/skills/ss-business-api/SKILL.md) | 본문 공개 · 공용(여러 사원) |

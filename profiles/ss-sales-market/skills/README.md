@@ -4,7 +4,7 @@
 
 | 스킬 | 공개 범위 |
 |---|---|
-| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`naver-price-compare`](../../_shared/skills/naver-price-compare/SKILL.md) | 본문 공개 · 공용(여러 사원) |
+| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
+| [`naver-price-compare`](../../_shared/skills/naver-price-compare/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`observe-offer-v1`](../../_shared/skills/observe-offer-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`ss-browser-lease`](../../_shared/skills/ss-browser-lease/SKILL.md) | 공개 요약 · 공용(여러 사원) |

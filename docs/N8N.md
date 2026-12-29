@@ -9,7 +9,7 @@ HTTP 대상 종류(업무 API·Slack API)만 남기고, 노드 이름에 공개 
 <table>
   <tr><td colspan="2"><strong>주문·영업</strong></td></tr>
   <tr>
-    <td align="center"><strong>주문 조회</strong><br><sub>2분마다 → 주문 관제(Emma)</sub><br><br><img src="assets/n8n/ssOrderPoll0001.png" alt="주문 조회 n8n 흐름" width="100%"></td>
+    <td align="center"><strong>주문 조회</strong><br><sub>1분마다 → 주문 관제(Emma)</sub><br><br><img src="assets/n8n/ssOrderPoll0001.png" alt="주문 조회 n8n 흐름" width="100%"></td>
     <td align="center"><strong>네이버 가격 비교</strong><br><sub>2시간마다 → Ava</sub><br><br><img src="assets/n8n/ssSalesMkt001.png" alt="네이버 가격 비교 n8n 흐름" width="100%"></td>
   </tr>
   <tr>

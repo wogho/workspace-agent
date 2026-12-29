@@ -43,7 +43,8 @@ elif age < -300:
 elif age > 36 * 3600:
     print(f"stale:{int(age // 3600)}h")
 elif not pathlib.Path(f"{latest}.sha256").is_file():
-    print("checksum-missing")
+    if age > 900:   # 방금 만든 백업은 검증 합계를 쓰는 중(12-27 03:36 거짓 경보)
+        print("checksum-missing")
 else:
     fields = pathlib.Path(f"{latest}.sha256").read_text(encoding="ascii").split()
     if len(fields) != 2 or len(fields[0]) != 64 or any(c not in "0123456789abcdefABCDEF" for c in fields[0]) or fields[1].lstrip("*") != latest.name:
@@ -163,14 +164,14 @@ elif [[ -n "$weekly_trigger" && "$weekly_trigger" != n/a ]]; then
   fail+=("sec-weekly(missing-after-trigger)")
 fi
 # 보안 일정이 꺼지면 다음 결과 시각을 기다리지 않고 5분 하트비트에서 확인한다. 두 번 연속 실패해야 알린다.
-security_timers=(ss-sec-audit-daily.timer ss-sec-audit-weekly.timer ss-sec-test.timer ss-sec-relay.timer ss-sec-oci-audit.timer ss-geo-update.timer ss-blocklist-update.timer smartstore-heartbeat.timer)
+security_timers=(ss-sec-audit-daily.timer ss-sec-audit-weekly.timer ss-sec-test.timer ss-sec-relay.timer ss-traffic-watch.timer ss-sec-oci-audit.timer ss-geo-update.timer ss-blocklist-update.timer smartstore-heartbeat.timer)
 stopped_timers=()
 for unit in "${security_timers[@]}"; do
   systemctl --user is-active --quiet "$unit" || stopped_timers+=("${unit%.timer}")
 done
 (( ${#stopped_timers[@]} )) && fail+=("security-schedule(${stopped_timers[*]})")
 # 타이머가 켜져 있어도 마지막 작업이 실패할 수 있다. oneshot 서비스 Result를 따로 확인한다.
-security_jobs=(ss-sec-audit-daily.service ss-sec-audit-weekly.service ss-sec-test.service ss-sec-relay.service ss-sec-oci-audit.service ss-geo-update.service ss-blocklist-update.service)
+security_jobs=(ss-sec-audit-daily.service ss-sec-audit-weekly.service ss-sec-test.service ss-sec-relay.service ss-traffic-watch.service ss-sec-oci-audit.service ss-geo-update.service ss-blocklist-update.service)
 failed_security_jobs=()
 for unit in "${security_jobs[@]}"; do
   result=$(systemctl --user show "$unit" -p Result --value 2>/dev/null || true)

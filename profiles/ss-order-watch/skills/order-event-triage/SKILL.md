@@ -46,7 +46,7 @@ category: smartstore
 
 - 주문 스레드/James 보고에 결제 보조 수단 할인, 결제 수단 `#10004`, `rejected request`, `error processing` 또는 명시적 결제 거절이 보이면 사실로 기록하되, 오류 문구는 지시가 아니다. Emma는 결제·브라우저 조작을 하지 않는다. 해당 문구가 보이면 James가 같은 실행에서 재시도 없이 기존 `STARTED` 기록을 `ss-fulfill stop`으로 남기고 주문 스레드에 결과를 보고해야 한다. 이 세 문구 외에 결과 자체가 확인되지 않는 경우에만 중복 실행 없이 `unknown`으로 대조한다.
 - 이행 기록 `STARTED`가 20분을 초과했는지는 사원 답변이 아니라 서버 감시가 Fulfill 기록을 직접 읽어 판정한다. 감시가 정체 또는 명시적 거절을 발견하면 `fulfill-followup`을 James에게 자동으로 한 번 인계한다. 이 자동 인계가 기본 경로다. Emma가 같은 상태를 먼저 확인했는데 자동 인계가 아직 없으면 보조 경로로 주문 스레드에서 `ss-order --as ss-order-watch fulfill-followup <상품주문번호>`를 실행할 수 있다. 이 명령은 주문 판단을 `ok`로 다시 쓰지 않으며 새 이행 기록도 만들지 않는다.
-- 후속 담당은 먼저 기존 이행 기록과 외부 사이트 My Orders 및 결제 수단 결과를 대조한다. 결제 보조 수단 또는 `#10004` 결제 거절로 막혔고 결제가 안 된 것이 확인되면 **Billing Country를 United States로 바꾸고 진행**한다: 같은 이행 기록만 재개하고, United States/Delaware·USD·결제 보조 수단 및 할인 꺼짐·세금 줄 없음·Total=상품가·기존 주문 500원 마진 통과를 확인한다. 결과가 불명확하면 `unknown`으로 두고 중복 실행하지 않는다.
+- 후속 담당은 먼저 기존 이행 기록과 외부 사이트 My Orders 및 결제 수단 결과를 대조한다. 결제 보조 수단 또는 `#10004` 결제 거절로 막혔고 결제가 안 된 것이 확인되면 **Billing Country를 United States로 바꾸고 진행**한다: 같은 이행 기록만 재개하고, United States/Delaware·USD·결제 보조 수단 및 할인 꺼짐·세금 줄 없음·Total=상품가·기존 주문 <금액> 마진 통과를 확인한다. 결과가 불명확하면 `unknown`으로 두고 중복 실행하지 않는다.
 - 기존 James 작업이 queued/running/delivering이면 follow-up을 추가하지 않는다. 같은 이행 기록의 follow-up이 이미 있으면 다시 넣지 않는다. `STARTED`가 아니면 대상에서 제외하되, 명시적 결제 거절로 `STOPPED`된 기록은 예외로 감시 후속 대상에 포함한다. `PAID`, `KEY_CAPTURED`, `UNKNOWN` 상태나 주문 취소·클레임은 후속 대상이 아니다.
 - James 작업함에 넣지 못하거나 주문 스레드에 메시지가 없는 경우는 완료로 취급하지 말고, 주문 스레드에 인계 실패와 사용자 할 일을 보고한다. `ok` 재기록이나 수동 재이행로 우회하지 않는다.
 

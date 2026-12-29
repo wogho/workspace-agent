@@ -49,7 +49,7 @@ Smartstore 운영을 위한 AI 직원 조직과 Hermes·Claw3D 연동 구성을 
       <td align="center"><strong>5</strong><br><sub>표준 직원 문서</sub></td>
       <td align="center"><strong>1</strong><br><sub>DB 정본</sub></td>
       <td align="center"><strong>4</strong><br><sub>보안확인 자동 단계</sub></td>
-      <td align="center"><strong>4</strong><br><sub>agy Gemini 계정 수</sub></td>
+      <td align="center"><strong>7</strong><br><sub>agy Gemini 계정 수</sub></td>
       <td align="center"><strong>0</strong><br><sub>공개 운영 비밀</sub></td>
     </tr>
   </table>
@@ -100,8 +100,8 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 | **모⁠델⁠·⁠계⁠정⁠ ⁠운⁠영** | 사용량으로 계정 자동 배정, 한도·혼잡·차단 구분 전환, 모델 이름 변경 자동 학습 | 주 모델(Gemini 4 Hydrogen High)로 판단 | 실행 시간 **−60%**, 실행 토큰 **−32%**, 성공률 100% |
 | **반⁠복⁠ ⁠기⁠동⁠ ⁠제⁠거** | 묶음 질의·묶음 계산, 자주 도는 작업은 상주 실행기 | — | 감시 1회 106초 → **44초** |
 | **근⁠거⁠로⁠ ⁠완⁠료** | 작업 시각·관측·변경 기록을 대조해 상태 전이 | '완료' 보고 | 거짓 완료 차단 |
-| **규⁠칙⁠ ⁠승⁠격** | 반복되는 AI 판단을 규칙으로 옮겨 사전 차단 | 새 유형만 판정 | 같은 판단의 반복 호출 감소 |
-| **재⁠발⁠ ⁠감⁠시** | 원인 수정과 함께 감시 항목·회귀 시험 추가 | — | 회귀 시험 1,070여 개 통과해야 배포 |
+| **규⁠칙⁠ ⁠승⁠격** | 이미 답이 정해진 판단은 지난 판정을 다시 쓰거나 규칙으로 처리 | 새 유형만 판정 | 전체 AI 사용량 하루 **−41%**, 처리량 유지 |
+| **재⁠발⁠ ⁠감⁠시** | 원인 수정과 함께 감시 항목·회귀 시험 추가 | — | 회귀 시험 1,480여 개 통과해야 배포 |
 
 ## 기술 스택
 
@@ -174,7 +174,7 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 ### AI 직원별 기술 스택
 
 모든 직원 공통: **Hermes Agent**(Tess는 전용 대화 런타임) · **agy CLI** · **Slack Socket Mode** · **Claw3D 통합 사무실** ·
-비상 시 **Copilot GPT**로 자동 전환. 숫자 계산은 모든 직원이 공통 계산 도구(코드)를 쓴다.
+모든 Gemini 계정이 소진되면 **비상 모델**(agy GPT → agy Claude → Claude → Copilot)로 자동 전환. 숫자 계산은 모든 직원이 공통 계산 도구(코드)를 쓴다.
 
 | 영⁠역 | 직원 | 역할 | 모델 | 주요 기술·도구 |
 |:---|:---|:---|:---|:---|
@@ -218,7 +218,8 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 |---|---|---|
 | 직⁠원⁠ ⁠런⁠타⁠임 | **Hermes Agent** | 직원 프로필을 독립 실행 단위로(Smartstore 17 · Chloe · Alex), 역할 문서·스킬·세션·인계 분리. Tess는 전용 대화 런타임 |
 | 실⁠무⁠ ⁠모⁠델 | **agy · Gemini 4 Hydrogen High** | 16명의 주 모델. 계정 풀을 사용량으로 자동 배정, 혼잡 때만 Medium, 모델 이름 변경 자동 학습 |
-| 비⁠상⁠ ⁠모⁠델 | **GitHub Copilot · GPT-6 Luna** | 지휘본부 4명의 주 모델, 모든 Gemini 계정 소진 때 전 사원 비상 모델 |
+| 지⁠휘⁠본⁠부⁠ ⁠모⁠델 | **GitHub Copilot · GPT-6 Luna** | 지휘본부 4명의 주 모델. 실패하거나 한도에 걸리면 Gemini로 전환 |
+| 비⁠상⁠ ⁠모⁠델 | **agy GPT → agy Claude → Claude → Copilot** | 모든 Gemini 계정이 소진됐을 때만 차례로 사용. 실행마다 맨 위 단계부터 다시 골라 스스로 복귀 |
 | 운⁠영⁠ ⁠화⁠면 | **Claw3D + Kanban + WebSocket** | 직원 레지스트리·세션·작업 카드·인계 상태 |
 | 결⁠정⁠ ⁠게⁠이⁠트 | **Slack Socket Mode** | 진행·예외·사용자 결정. 키·이메일 원문·결제정보는 메시지에 넣지 않음 |
 
@@ -238,10 +239,13 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 | 계층 | 기술 | 설계 포인트 |
 |---|---|---|
 | 서⁠비⁠스⁠ ⁠운⁠영 | **Ubuntu · systemd · Docker** | 서비스별 책임·재기동 경계 분리, 자주 도는 작업은 상주 실행기(Django 한 번 기동, 회차마다 fork) |
-| 배⁠포⁠ ⁠관⁠문 | **Django test runner + `ss-selftest`** | 가격 계산·알림 분류·인계 상태·지난 사고 재현 시험 1,070여 개 — 실패하면 배포 차단, 알림 문구 원본과 운영 워크플로 불일치도 실패 |
+| 배⁠포⁠ ⁠관⁠문 | **Django test runner + `ss-selftest`** | 가격 계산·알림 분류·인계 상태·지난 사고 재현 시험 1,480여 개 — 실패하면 배포 차단, 알림 문구 원본과 운영 워크플로 불일치도 실패 |
 | 감⁠시⁠·⁠알⁠림 | **systemd timer + JSON Lines outbox + Node.js 알림 렌더러** | 장기 대기·관측 중단·계정 차단 경고, 사건별 Slack 스레드, 인프라 채널엔 최종 실패만 |
 | A⁠I⁠ ⁠완⁠료⁠ ⁠검⁠증 | **업무 도구 단계 검사 + 근거 대조** | 작업 시각·관측·변경 기록 같은 근거가 없으면 '완료'를 거부 |
-| 데⁠이⁠터⁠ ⁠처⁠리 | **orjson** | 장부 JSON 필드 읽기 가속(결과는 기존 방식과 동일하게 검증) |
+| 데⁠이⁠터⁠ ⁠처⁠리 | **orjson · 자체 Rust 부품(PyO3)** | 관측 JSON 2만 줄 검사와 읽기 1.5초 → 0.5초(결과 불일치 0). 측정에서 이득이 확인된 계산 구간만 Rust로 교체 |
+| 상⁠태⁠ ⁠파⁠일 | **임시 파일 교체 + 파일 잠금** | 쓰는 도중 끊겨도 깨지지 않게 다 쓴 뒤 교체하고, 함께 쓰는 파일은 잠금으로 보호 |
+| 보⁠안⁠ ⁠갱⁠신 | **자동 갱신 도구 + 백업 관문** | 백업 확인 → 사본에서 시험 → 적용 → 확인 → 실패하면 자동 되돌림. 재부팅은 사람만 실행 |
+| A⁠I⁠ ⁠응⁠답⁠ ⁠점⁠검 | **매일 실제 경로로 질문** | 직원 20명이 업무와 같은 경로로 답하는지 매일 확인하고 무응답이면 이름과 함께 알림 |
 | 문⁠서⁠ ⁠이⁠력 | **Git(비공개 저장소)** | 운영 정본·결정 기록 버전 관리, 동기화 지연 감시 |
 | 재⁠해⁠ ⁠복⁠구 | **Terraform** | 서버 재구성 정의를 주기적으로 생성 |
 | 공⁠공⁠ ⁠데⁠이⁠터 | **공공데이터포털·정책 공고 API** | 전략 담당 AI는 읽기만, 신청·계약은 사람 |
@@ -286,9 +290,11 @@ AI 직원 20명이 다섯 개 영역의 서비스를 운영한다. 모든 영역
 | 보안확인 2차 Patchright | 속도(페이지 중앙값) | 약 21~50초(1차) | 4.9초 | 대체 경로 확보 |
 | 경쟁가 비교 판매 실적 우선 | 품질(판매 상품 비교 간격) | 중앙 19.4시간 | 6시간 이내 | 판매 상품 먼저 |
 | 묶음 판정 누락 재요청 | 품질(빠진 상품) | 3.1% 방치 | 자동 재요청 | 누락 0 목표 |
+| 등록 묶음 실행·판정 재사용 | 토큰(전체 하루) | 69.8M | 41.2M | **−41%** |
+| 관측 JSON 검사(Rust 부품) | 속도(2만 줄) | 1.5초 | 0.5초 | **−67%** |
 
-- 언어 교체(Python → Rust)도 측정으로 판단했다: 정기 작업 실행 시간의 89.6%가 네트워크·브라우저·AI 응답 대기라
-  효과가 0~2%로 예상돼 하지 않고, 대기와 반복 기동을 줄이는 구조 개선을 택했다.
+- 언어 교체(Python → Rust)도 측정으로 판단했다. 정기 작업 실행 시간의 89.6%가 네트워크·브라우저·AI 응답 대기라 전체 교체는 하지 않고,
+  CPU 계산이 몰린 JSON 검사 구간만 Rust 부품으로 바꿨다.
 - 품질 지표(성공률·판정 무효율·회귀 시험)는 모든 개선에서 유지되는지 함께 확인했다.
 
 ## 아키텍처 원칙
@@ -368,7 +374,7 @@ flowchart TD
 
 ### 4. 중복 실행과 부분 실패를 기본값으로 처리
 
-외부 지출나 웹 화면 조작은 DB 트랜잭션과 동시에 확정할 수 없다. 따라서 다음을 기본 설계로 둔다.
+외부 지출이나 웹 화면 조작은 DB 트랜잭션과 동시에 확정할 수 없다. 따라서 다음을 기본 설계로 둔다.
 
 - 외부 주문·결제·메일 식별자를 저장하고 재개 시 대조
 - 작업 임대와 세대 번호로 동시 실행 차단
@@ -419,7 +425,7 @@ flowchart TD
 2. Hermes 프로필은 직원별 런타임 식별자와 모델·세션 설정을 관리한다.
 3. `workspace-ss-*`는 `IDENTITY.md`, `SOUL.md`, `AGENTS.md`, `TOOLS.md`, `USER.md`를 제공한다.
 4. 직원 문서는 역할·허용 범위·중단 조건·인계선을 선언한다.
-5. 실제 민감 스킬은 서버 로컬에서만 연결하며 이 저장소에는 본문을 포함하지 않는다.
+5. 민감 스킬은 서버 로컬에서만 연결하며 이 저장소에는 본문 대신 공개 요약만 둔다.
 
 ### 0.7.2 현재 가동 구성도
 
@@ -548,12 +554,12 @@ JSON Lines outbox에 append한다. 별도 전송기(`ss_alert_watch.py`)는 curs
 
 | 구분 | 워크플로 | 주기 | 담당 |
 |:---|:---|:---|:---|
-| 주문·영업 | 주문 조회 | 2분마다 | Emma |
+| 주문·영업 | 주문 조회 | 1분마다 | Emma |
 | | 네이버 가격 비교 | 2시간마다 | Ava |
 | | 새 상품 발굴 연쇄 | 5분마다 확인 | Noah |
 | | 신규 후보 비교 | 발굴 라운드 직후 | Ava |
 | 플랫폼 | 플랫폼 장부 갱신 | 3시간마다 | Mia |
-| | 등록 후보 바로 등록 | 5분마다 확인 · 순차 | Mia |
+| | 등록 후보 등록 | 5분마다 확인 · 묶음 | Mia |
 | 회계·지휘본부 | 회계팀 정기 업무 | 월초 · 월 마감 · 연간 신고 | Henry · Nora |
 | | COO 일일 점검 | 매일 17:00 | Olivia |
 | | CTO 일일 점검 | 매일 17:00 | Ethan |
@@ -591,29 +597,32 @@ JSON Lines outbox에 append한다. 별도 전송기(`ss_alert_watch.py`)는 curs
 [`docs/operations/employee-skill-catalog.md`](docs/operations/employee-skill-catalog.md)에,
 사원별 실제 스킬은 아래 [사원 스킬](#사원-스킬) 절에 있다. 상품 제외·사용자 대기·오탐/미탐·증거 품질 규칙은
 [`docs/operations/ledger-quality.md`](docs/operations/ledger-quality.md)에 정리했다.
-스킬 원문과 운영 자료는 공개하지 않는다.
+공개 요약으로 둔 스킬의 원문과 운영 자료는 공개하지 않는다.
 
 ### AI 모델·계정 구성
 
 현재 가동 구성을 모델 제공자와 역할별로 나누면 다음과 같다. 계정 이메일·인증 정보는 공개하지 않고,
 계정 별칭과 역할 배정 구조만 공개한다. 아래는 업무 웹의 'AI 사원·모델' 화면이다 — 사원 → 계정 실시간 연결(5초마다)과
-계정별 주간·5시간 사용량을 보여 준다.
+계정별 주간·5시간 사용량을 보여 준다(계정은 A~G로 바꾸고 사용량은 지웠다).
 
 <p align="center">
   <img src="docs/assets/ai-staff-model.png" alt="AI 사원·모델 화면: 사원별 계정 실시간 연결과 계정 사용량" width="100%">
 </p>
 
 ```mermaid
-flowchart LR
+flowchart TD
     HQ[지휘본부 4명<br/>COO · CTO · CFO · CSO] --> CP[GitHub Copilot<br/>GPT-6 Luna]
     CP -. 실패·한도 .-> G
     OPS[실무·지원 13명<br/>플랫폼 · 영업 · 이행 · 회계 · 경리 · 인프라] --> G[agy<br/>Gemini 4 Hydrogen High]
     G --> PLAN[컨텍스트 감시기<br/>주간·5시간 사용량으로 계정 자동 배정]
-    PLAN --> POOL[계정 풀 4개]
+    PLAN --> POOL[계정 풀 7개]
     G -- 서버 혼잡 --> STEP1[다른 계정으로 순환]
     STEP1 -- 한 바퀴 모두 혼잡 --> STEP2[같은 모델 Medium으로 잠시 낮춤]
-    STEP2 -- 계속 실패 --> STEP4[Copilot GPT]
-    G -- 모든 계정 한도 소진 --> STEP4
+    STEP2 -- 계속 실패 --> E1[agy GPT]
+    G -- 모든 계정 한도 소진 --> E1
+    E1 -- 실패·한도 --> E2[agy Claude]
+    E2 -- 실패·한도 --> E3[Claude<br/>초기화가 가까운 계정부터]
+    E3 -- 실패·한도 --> E4[Copilot GPT<br/>마지막 단계]
     G -- 계정 확인 요구 --> STEP5[백업 계정 + 사용자 확인 알림]
     POOL --> USAGE[10분 주기 사용량 확인<br/>한도 부족·소진·차단·회복 알림]
 ```
@@ -625,11 +634,13 @@ flowchart LR
 - Gemini 계정은 사원별로 고정하지 않는다. **컨텍스트 감시기**가 계정별 주간·5시간 사용량을 보고 배정하며,
   남은 사용량이 10% 이하인 계정은 예비로 돌린다. 쓰지 않는 계정은 표시해 배정·사용량 조회·감시에서 뺀다.
 - **사용량 한도(quota)·서버 혼잡(503)·계정 차단(제공자 계정 확인 요구)을 구분**한다. 한도와 차단은 다른 계정으로 바로 넘기고,
-  혼잡은 계정 순환 → 같은 모델의 낮은 단계 → Copilot 순서로 내려간다. 모든 계정의 Gemini가 소진되면 처음부터 Copilot으로 실행한다.
+  혼잡은 계정 순환 → 같은 모델의 낮은 단계 → 비상 모델 순서로 내려간다. 모든 계정의 Gemini가 소진되면 비상 모델에서 바로 시작한다.
+- 비상 모델은 **agy GPT → agy Claude → Claude → Copilot** 순서다. 한 단계가 실패하면 다음 단계로 넘어가고, 한도가 풀리면 위 단계로 스스로 돌아온다.
 - 계정 차단은 '조회 실패'로 묻히지 않게 긴급 알림으로 올리고, 사용자가 할 확인 절차를 함께 보낸다. 확인이 끝나면 자동으로 배정에 돌아온다.
 - 주문 이행은 멈추지 않는 것을 원칙으로 한다. 혼잡·한도로 실패하면 5분·15분·이후 30분마다 무제한
   다시 넣고, 감시기가 빠진 이행 작업을 스스로 다시 넣는다. 다시 실행은 처음부터가 아니라 기록된 단계부터 이어서 한다.
-- 백업 모델에는 Gemini용 업무 지침을 고치지 않고 **모델별 보충 지침**만 앞에 붙인다.
+- 비상 모델에는 Gemini용 업무 지침을 고치지 않고 **모델별 보충 지침**만 앞에 붙인다.
+- 대화형 직원(블로그·보안·개인 업무)도 고정 계정이 막히면 다른 계정으로 넘기고, 풀리면 원래 계정으로 돌아온다.
 
 #### 컨텍스트 감시기
 
@@ -706,24 +717,25 @@ AI 직원 20명을 네 영역으로 나눈다. 공개 문서에는 **이름과 �
 
 운영 서버에서 각 사원에 연결된 스킬을 공개용으로 정리해 사원별로 둔다(공개 동기화 도구가 매번 다시 만든다).
 외부 사이트 이름·서버 경로·계정·포트·비밀값 위치는 바꾸거나 지우고, 경로는 저장소 기준 상대 경로로 적는다.
-외부 사이트별 조회·주문 이행(영업비밀)과 서버 런북·네트워크·권한·노출 점검(보안) 스킬은 절차 대신 **공개 요약**(목적·입출력·경계)만 둔다.
+외부 사이트별 조회·주문 이행·경쟁 비교·가격 정책(영업비밀), 회계 실무·판매 채널 설정(거래·계정 자료), 서버 런북·네트워크·권한·노출 점검(보안) 스킬은
+절차 대신 **공개 요약**(목적·입출력·경계)만 둔다. 본문을 공개하는 스킬도 금액은 `<금액>`, 판매처 이름은 `<판매처>`로 바꾼다.
 
 | 팀 | 사원 | 스킬 목록 | 본문 공개 | 공개 요약 |
 |---|---|---|---|---|
-| 지휘본부 | Olivia | [`profiles/ss-coo/skills`](profiles/ss-coo/skills/README.md) | 20 | 1 |
+| 지휘본부 | Olivia | [`profiles/ss-coo/skills`](profiles/ss-coo/skills/README.md) | 17 | 4 |
 | 지휘본부 | Ethan | [`profiles/ss-cto/skills`](profiles/ss-cto/skills/README.md) | 15 | 1 |
-| 지휘본부 | Sophia | [`profiles/ss-cfo/skills`](profiles/ss-cfo/skills/README.md) | 23 | 0 |
+| 지휘본부 | Sophia | [`profiles/ss-cfo/skills`](profiles/ss-cfo/skills/README.md) | 21 | 2 |
 | 지휘본부 | Daniel | [`profiles/ss-cso/skills`](profiles/ss-cso/skills/README.md) | 15 | 0 |
-| 플랫폼팀 | Mia | [`profiles/ss-platform/skills`](profiles/ss-platform/skills/README.md) | 9 | 1 |
-| 영업팀 | Noah | [`profiles/ss-sales-catalog/skills`](profiles/ss-sales-catalog/skills/README.md) | 5 | 2 |
-| 영업팀 | Ava | [`profiles/ss-sales-market/skills`](profiles/ss-sales-market/skills/README.md) | 3 | 1 |
+| 플랫폼팀 | Mia | [`profiles/ss-platform/skills`](profiles/ss-platform/skills/README.md) | 6 | 4 |
+| 영업팀 | Noah | [`profiles/ss-sales-catalog/skills`](profiles/ss-sales-catalog/skills/README.md) | 4 | 3 |
+| 영업팀 | Ava | [`profiles/ss-sales-market/skills`](profiles/ss-sales-market/skills/README.md) | 1 | 3 |
 | 주문이행팀 | Emma | [`profiles/ss-order-watch/skills`](profiles/ss-order-watch/skills/README.md) | 1 | 0 |
 | 주문이행팀 | Lucas | [`profiles/ss-fulfill-monitor/skills`](profiles/ss-fulfill-monitor/skills/README.md) | 0 | 2 |
-| 주문이행팀 | James | [`profiles/ss-fulfill-main/skills`](profiles/ss-fulfill-main/skills/README.md) | 1 | 4 |
+| 주문이행팀 | James | [`profiles/ss-fulfill-main/skills`](profiles/ss-fulfill-main/skills/README.md) | 0 | 5 |
 | 주문이행팀 | Leo | [`profiles/ss-delivery/skills`](profiles/ss-delivery/skills/README.md) | 0 | 1 |
-| 회계팀 | Henry | [`profiles/ss-accounting-naver/skills`](profiles/ss-accounting-naver/skills/README.md) | 7 | 0 |
-| 회계팀 | Nora | [`profiles/ss-accounting-web/skills`](profiles/ss-accounting-web/skills/README.md) | 7 | 0 |
-| 경리팀 | Ella | [`profiles/ss-bookkeeping/skills`](profiles/ss-bookkeeping/skills/README.md) | 2 | 0 |
+| 회계팀 | Henry | [`profiles/ss-accounting-naver/skills`](profiles/ss-accounting-naver/skills/README.md) | 4 | 3 |
+| 회계팀 | Nora | [`profiles/ss-accounting-web/skills`](profiles/ss-accounting-web/skills/README.md) | 3 | 4 |
+| 경리팀 | Ella | [`profiles/ss-bookkeeping/skills`](profiles/ss-bookkeeping/skills/README.md) | 0 | 2 |
 | 인프라팀 | Mason | [`profiles/ss-infra-ops/skills`](profiles/ss-infra-ops/skills/README.md) | 6 | 1 |
 | 인프라팀 | Liam | [`profiles/ss-infra-data/skills`](profiles/ss-infra-data/skills/README.md) | 9 | 6 |
 | 퍼블리싱팀 | Grace | [`profiles/ss-publishing/skills`](profiles/ss-publishing/skills/README.md) | 2 | 0 |
@@ -776,8 +788,8 @@ workspace-agent/
 ├── .gitignore
 ├── docs/
 │   ├── assets/
-│   │   ├── ai-staff-model.png   # AI 사원·모델 화면(계정 메일 가림)
-│   │   ├── soc-dashboard.png    # 통합 보안 대시보드 요약(발견 목록 제외)
+│   │   ├── ai-staff-model.png   # AI 사원·모델 화면(계정·사용량 가림)
+│   │   ├── soc-dashboard.png    # 통합 보안 대시보드 요약(수치 가림)
 │   │   ├── employee-network.svg
 │   │   ├── n8n/                  # 워크플로 구성도(ss-n8n-snapshot 자동 생성, 다크 테마)
 │   │   └── workspace-agent-hero.svg
@@ -932,7 +944,7 @@ DB에서 복구할 수 있다. 이는 단순 자동화 스크립트와 달리 �
 ## AI 보안
 
 서버 보안은 보안 AI 직원 Alex가 맡는다. 탐지·수집은 오픈소스 도구와 코드가 하고, Alex는 결과를 읽어 의미와 사용자 할 일을
-보고한다. 차단·정리처럼 되돌리기 어려운 조치는 사람 승인 뒤에만 실행한다. 아래는 업무 웹의 통합 보안 대시보드(SOC) 요약 화면이다.
+보고한다. 차단·정리처럼 되돌리기 어려운 조치는 사람 승인 뒤에만 실행한다. 아래는 업무 웹의 통합 보안 대시보드(SOC) 요약 화면이며 수치는 가렸다.
 
 <p align="center">
   <img src="docs/assets/soc-dashboard.png" alt="통합 보안 대시보드(SOC) 요약 화면" width="100%">
@@ -983,11 +995,11 @@ DB에서 복구할 수 있다. 이는 단순 자동화 스크립트와 달리 �
     <td>PostgreSQL·SQLite·n8n 실행 데이터</td>
   </tr>
   <tr>
-    <td>고객 이메일, 결제정보, 게임 키, 원본 장부</td>
+    <td>고객 이메일, 결제정보, 상품 전달 정보, 원본 장부</td>
     <td>외부 판매 채널별 계정·가격·주문 자료와 주문 이행 playbook</td>
   </tr>
   <tr>
-    <td>주문 이행·외부 사이트별 조회·서버 보안 스킬의 절차 본문(공개 요약만 둔다)</td>
+    <td>주문 이행·외부 사이트별 조회·경쟁 비교·회계 실무·서버 보안 스킬의 절차 본문(공개 요약만 둔다)</td>
     <td>로그, 캐시, 런타임 상태, 내부 비밀 설정</td>
   </tr>
 </table>
@@ -1016,7 +1028,7 @@ find . -type f \( -name '.env' -o -name '*.sqlite3' -o -name '*.lock' \) -print
 
 </details>
 
-정상 공개 상태에서는 실제 `SKILL.md`, 인증파일, 데이터베이스, 외부 판매 채널별 파일이 출력되지 않아야 한다.
+앞의 두 `SKILL.md` 목록은 정리된 공개 스킬이다. 정상 공개 상태에서는 인증파일, 데이터베이스, 외부 판매 채널별 파일이 출력되지 않아야 한다.
 
 ## 현재 상태
 
@@ -1025,14 +1037,20 @@ find . -type f \( -name '.env' -o -name '*.sqlite3' -o -name '*.lock' \) -print
 - 상품 장부·회계 장부·계산기·정책·보낸 메일·주문 현황·AI 사원·작업 로직 화면의 공개 프런트엔드 계약을 둔다.
 - **AI는 판단, 금액 계산은 코드**: AI 직원은 순이익·환산을 직접 계산하지 않고 공통 계산 도구 결과만 쓴다. 판정 작업에서 AI는 판정만 답하고 기록은 코드가 계산해 쓴다.
 - AI 직원의 '완료' 보고는 코드가 근거(작업 시각·관측·변경 기록)로 확인한 뒤에만 다음 단계로 넘긴다.
-- 회귀 시험 1,070여 개를 통과해야만 업무 웹을 배포한다. 알림 문구 원본과 운영 워크플로가 같은지도 배포 전에 검사한다.
+- 회귀 시험 1,480여 개를 통과해야만 업무 웹을 배포한다. 알림 문구 원본과 운영 워크플로가 같은지도 배포 전에 검사한다.
 - 서버 혼잡·사용량 한도·계정 차단을 구분한 단계별 모델 전환, 이행 작업 무중단 재시도와 감시 재투입.
+- 같은 후보는 지난 판정을 다시 쓰고 뻔한 '다른 상품'은 코드가 판정한다. 일부는 표본으로 뽑아 AI에게 따로 물어 어긋남을 감시한다.
+- 새 상품 등록은 후보를 묶어 실행한다. AI는 제목과 소개 글만 쓰고 등록 절차와 등록 뒤 확인은 코드가 한다.
+- 관측 주기는 상품마다 변화가 잦으면 짧게, 드물면 길게 자동으로 조절한다.
+- 가격 변동은 다시 검증한 뒤 자동으로 반영하고, 반영한 뒤 한 번 더 확인한다.
+- 매일 직원 20명의 실제 응답을 점검하고, 코드가 바뀐 상주 작업은 스스로 다시 시작한다.
+- 보안 갱신은 백업을 확인하고 사본에서 시험한 뒤 자동으로 적용한다. 서버 재부팅은 사람만 실행한다.
 - 외부 사이트 보안확인은 1차 Byparr → 2차 Patchright → 3차 Gemini(agy 브라우저) → 4차 코드 체크박스로 자동 처리하고, 실패·중단만 알린다.
-- 오탐 신고를 유형별 담당 AI 직원에게 자동 배정한다(경쟁가 → 시장 비교, 상품 정보 → 재관측 뒤 비교, 등록 내용 → 플랫폼, 계산·규칙 → 코드 근거 제시).
+- 오탐은 코드가 자동으로 2차 확인하고, 신고는 유형별 담당 AI 직원에게 배정한다(경쟁가 → 시장 비교, 상품 정보 → 재관측 뒤 비교, 등록 내용 → 플랫폼, 계산·규칙 → 코드 근거 제시).
 - 문제를 고칠 때마다 같은 문제의 재발을 알리는 감시 항목을 함께 추가한다.
 - 운영 정본·결정 기록은 비공개 git으로 버전 관리한다.
-- 공개 저장소 갱신은 금지어 검사(외부 사이트·계정·채널 ID·주소·비밀값·서버 경로)를 통과해야만 올린다. 경로는 저장소 기준 상대 경로로 쓴다.
-- 주문 이행·외부 사이트별 조회·서버 보안 스킬은 절차를 공개하지 않고 공개 요약만 둔다.
+- 공개 저장소 갱신은 금지어 검사(외부 사이트·판매처·계정·채널 ID·주소·비밀값·서버 경로)를 통과해야만 올린다. 경로는 저장소 기준 상대 경로로 쓴다.
+- 주문 이행·외부 사이트별 조회·경쟁 비교·가격 정책·회계 실무·서버 보안 스킬은 절차를 공개하지 않고 공개 요약만 둔다.
 
 변경·철수 이력은 [`docs/HISTORY.md`](docs/HISTORY.md)에 따로 정리한다.
 

@@ -1,6 +1,6 @@
 # AI 사원·스킬 공개 카탈로그
 
-2026-12-04 운영 서버 기준(사원 프로필의 실제 연결 스킬) 역할, 팀, 모델 라벨과 연결 스킬 이름만
+2026-12-30 운영 서버 기준(사원 프로필의 실제 연결 스킬) 역할, 팀, 모델 라벨과 연결 스킬 이름만
 기록한다. 공통 실행 틀 스킬(autonomous-ai-agents)은 모든 사원에 있어 생략한다. 이 문서는 공개 카탈로그이며 스킬 본문, 실행 명령, 계정, 작업공간, 파일 경로,
 사용량 원문, 고객·주문·금융 자료는 포함하지 않는다.
 
@@ -19,7 +19,7 @@
 | Emma | `ss-order-watch` | 주문이행팀 | Gemini 4 Hydrogen (High) | `order-event-triage` |
 | Lucas | `ss-fulfill-monitor` | 주문이행팀 | Gemini 4 Hydrogen (High) | `account-health-v1`, `ss-browser-lease` |
 | James | `ss-fulfill-main` | 주문이행팀 | Gemini 4 Hydrogen (High) | `margin-calc-v1`, `fulfillment-handoff`(비공개), `fulfillment-order-v1`(비공개), `ss-browser-lease`, `fulfillment-v1`(비공개) |
-| Leo | `ss-delivery` | 주문이행팀 | Gemini 4 Hydrogen (High) | `key-delivery-v1` |
+| Leo | `ss-delivery` | 주문이행팀 | Gemini 4 Hydrogen (High) | `delivery-v1` |
 | Henry | `ss-accounting-naver` | 회계팀 | Gemini 4 Hydrogen (High) | `accounting-web-v1`, `ledger-core`, `naver-sales-settlement`, `cost-sales-reconcile`, `refund-adjustment`, `tax-invoice-monthly`, `vat-return-yearly` |
 | Nora | `ss-accounting-web` | 회계팀 | Gemini 4 Hydrogen (High) | `accounting-documents`, `accounting-web-v1`, `card-expense-import`, `deposit-match`, `ledger-core`, `month-close`, `refund-adjustment` |
 | Ella | `ss-bookkeeping` | 경리팀 | Gemini 4 Hydrogen (High) | `accounting-web-v1`, `jangbu-standardize` |

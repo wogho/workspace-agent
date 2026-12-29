@@ -4,5 +4,5 @@
 
 | 스킬 | 공개 범위 |
 |---|---|
-| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`jangbu-standardize`](jangbu-standardize/SKILL.md) | 본문 공개 |
+| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
+| [`jangbu-standardize`](jangbu-standardize/SKILL.md) | 공개 요약 |

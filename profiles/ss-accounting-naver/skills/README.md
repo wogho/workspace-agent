@@ -4,10 +4,10 @@
 
 | 스킬 | 공개 범위 |
 |---|---|
-| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
+| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`cost-sales-reconcile`](cost-sales-reconcile/SKILL.md) | 본문 공개 |
 | [`ledger-core`](../../_shared/skills/ledger-core/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`naver-sales-settlement`](naver-sales-settlement/SKILL.md) | 본문 공개 |
 | [`refund-adjustment`](../../_shared/skills/refund-adjustment/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`tax-invoice-monthly`](tax-invoice-monthly/SKILL.md) | 본문 공개 |
-| [`vat-return-yearly`](vat-return-yearly/SKILL.md) | 본문 공개 |
+| [`tax-invoice-monthly`](tax-invoice-monthly/SKILL.md) | 공개 요약 |
+| [`vat-return-yearly`](vat-return-yearly/SKILL.md) | 공개 요약 |

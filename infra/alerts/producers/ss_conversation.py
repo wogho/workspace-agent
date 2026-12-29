@@ -17,6 +17,8 @@ import sqlite3
 import subprocess
 import sys
 import time
+sys.path.append(str(Path(__file__).resolve().parents[1] / "bin"))
+from ss_atomic import locked, write_text as atomic_write   # noqa: E402  Z720 상태 파일 안전 저장
 
 WORKSPACE = Path(os.environ.get("SS_WORKSPACE", Path(__file__).resolve().parents[1]))
 STATE_DIR = Path(os.environ.get("SS_RUNTIME_DIR", WORKSPACE / "session" / "conversation"))
@@ -113,8 +115,14 @@ def account_dir(agent_bin=None):
 def conversation_too_big(conversation_id):
     """agy 대화 파일이 커지면 끝 답변 단계에서 ERROR로 끝난다(2026-10-09 Noah 25회·22MB: 일은 하고 결과만 실패) → 새 대화로."""
     try:
-        return (account_dir() / ".gemini/antigravity-cli/conversations" / f"{conversation_id}.db").stat().st_size > CONV_MAX_BYTES
-    except (OSError, TypeError):
+        f = account_dir() / ".gemini/antigravity-cli/conversations" / f"{conversation_id}.db"
+    except TypeError:
+        return False
+    try:
+        return f.stat().st_size > CONV_MAX_BYTES
+    except FileNotFoundError:
+        return True   # 12-19: 14일 지난 대화 기록 정리(ss-agy-prune)로 파일이 없으면 이어 쓰지 않고 새 대화(최근 기록 요약 넘김)
+    except OSError:
         return False
 
 
@@ -253,7 +261,7 @@ QUOTA_PATTERN = re.compile(r"RESOURCE_EXHAUSTED|quota reached|rate.?limit|too ma
 LOG_QUOTA = re.compile(r"RESOURCE_EXHAUSTED|Individual quota reached")
 # 2026-10-20 01:40~: Gemini 서버 혼잡(503 No capacity)·응답 정지(stream idle timeout)로 Emma 주문 확인이 15분씩 멈춰 이행 인계가 막힘
 LOG_BUSY = re.compile(r"No capacity available|UNAVAILABLE \(code 503\)|stream idle timeout")
-# 2026-12-04: agy-77이 'Eligibility check failed … not eligible for Antigravity. Verify your account'로 막힘 — 한도도 혼잡도 아닌 '계정 차단(Google 확인 필요)'.
+# 2026-12-04: agy-<계정>이 'Eligibility check failed … not eligible for Antigravity. Verify your account'로 막힘 — 한도도 혼잡도 아닌 '계정 차단(Google 확인 필요)'.
 # 백업 계정으로 넘기고(한도와 같은 경로), 알림은 따로(사용자가 그 Google 계정으로 확인해야 풀림).
 ACCOUNT_BLOCKED = re.compile(r"Eligibility check failed|not eligible for Antigravity|Verify your account to continue", re.I)
 FAILOVER_CAUSES = ("agent_quota", "agent_server_busy", "agent_account_blocked")
@@ -272,10 +280,10 @@ ORDER_RESUME_NOTE = ("⚠️ 앞 실행이 Gemini 서버 혼잡으로 중간에 
                      "이미 처리된 건은 다시 처리하지 않고, 이미 보낸 메일은 다시 보내지 않습니다.\n\n")
 LOG_LINE_AT = re.compile(r"^[IWEF](\d{2})(\d{2}) (\d{2}):(\d{2}):(\d{2})")
 AGENT_BIN_FOR = None        # ss_runtime이 넣는 함수: 계정 → 실행 파일(그 계정 로그 폴더를 찾는 데 쓴다)
-# 2026-11-04 14:24~: 계정 88 Gemini가 오류 없이 응답 1분 반~4분 간격(평소 5~10초) — 503이 아니라 전환이 안 돼 Emma 7분·Leo 8분+ 정체.
+# 2026-11-04 14:24~: 한 계정 Gemini가 오류 없이 응답 1분 반~4분 간격(평소 5~10초) — 503이 아니라 전환이 안 돼 Emma 7분·Leo 8분+ 정체.
 # 주문팀은 도구 실행 중이 아닌데 모델 출력이 60초 넘게 없으면 '느림'으로 보고 바로 다른 계정으로, 그 계정은 10분 동안 시작 계정에서도 뺀다.
 ORDER_SLOW_SEC = 60
-# 2026-11-05: Lucas(이행 계정 점검) 아침 정기 점검이 계정 88에서 3번 15분 시간 제한(99에선 3분 22초) — 주문 요청만 보던 느림·혼잡 판정을
+# 2026-11-05: Lucas(이행 계정 점검) 아침 정기 점검이 한 계정에서 3번 15분 시간 제한(99에선 3분 22초) — 주문 요청만 보던 느림·혼잡 판정을
 # 주문팀 사원의 모든 작업으로 넓힌다(1시간 계속 다시 돌기는 주문 요청만)
 FAST_TEAM = ("ss-order-watch", "ss-fulfill-main", "ss-delivery", "ss-fulfill-monitor")
 
@@ -287,17 +295,18 @@ SLOW_ACCOUNTS = Path.home() / "state/slow-accounts.json"
 
 def mark_slow(account):
     try:
-        d = json.loads(SLOW_ACCOUNTS.read_text()) if SLOW_ACCOUNTS.exists() else {}
-    except (OSError, ValueError):
-        d = {}
-    d[str(account)] = time.time()
-    try:
-        SLOW_ACCOUNTS.write_text(json.dumps(d))
+        with locked(SLOW_ACCOUNTS):   # Z720: 사원 17개 프로세스가 같은 파일을 고친다
+            try:
+                d = json.loads(SLOW_ACCOUNTS.read_text()) if SLOW_ACCOUNTS.exists() else {}
+            except (OSError, ValueError):
+                d = {}
+            d[str(account)] = time.time()
+            atomic_write(SLOW_ACCOUNTS, json.dumps(d))
     except OSError:
         pass
 
 
-SLOW_RECENT = 1800   # 초 — '느림'으로 본 계정은 30분 동안 주문팀 시작·전환 순서 맨 뒤(11-04 계정 88은 30분 넘게 계속 느렸다)
+SLOW_RECENT = 1800   # 초 — '느림'으로 본 계정은 30분 동안 주문팀 시작·전환 순서 맨 뒤(11-04 한 계정은 30분 넘게 계속 느렸다)
 
 
 def recently_slow(account, within=SLOW_RECENT, now=None):
@@ -403,17 +412,42 @@ def recently_busy(account, within=BUSY_RECENT, now=None):
     return False
 
 
+def known_dead(account, now=None):
+    """사용량 조회(ss-agy-usage, 10분마다)로 이미 막힘(Google 확인 대기)·Gemini 주간 0%로 확인된 계정인지(30분 안 값만).
+    2026-12-11 Z649: Ava 실행 하나가 <계정>(막힘) → <계정>(소진)를 차례로 6번 실패한 뒤 <계정>에서 성공 — 그때마다 전환 경고 3개(하루 17개)."""
+    try:
+        a = json.loads(Path(os.environ.get("SMARTSTORE_AGY_USAGE") or (Path(__import__("pwd").getpwuid(os.getuid()).pw_dir) / "state/agy-usage.json"))
+                       .read_text(encoding="utf-8"))["accounts"][str(account)]
+    except (OSError, ValueError, KeyError):
+        return False
+    now = now or time.time()
+    if a.get("blocked"):
+        return True
+    if now - float(a.get("last_ok") or 0) > 1800:
+        return False
+    for g in a.get("groups") or []:
+        if "gemini" in str(g.get("name", "")).lower():
+            for b in g.get("buckets") or []:
+                if b.get("window") == "weekly" and b.get("remaining_fraction") is not None and float(b["remaining_fraction"]) <= 0:
+                    return True
+    return False
+
+
 def healthy_first(pool):
-    """오류 없는 계정 먼저(그 안에서는 원래 순서 = 남은 사용량 많은 순)."""
+    """오류 없는 계정 먼저(그 안에서는 원래 순서 = 남은 사용량 많은 순). 이미 막힘·소진으로 확인된 계정은 맨 뒤(마지막 수단으로만)."""
     if not AGENT_BIN_FOR:
-        return list(pool)
-    return sorted(pool, key=lambda b: recently_busy(b))
+        return sorted(pool, key=lambda b: known_dead(b))
+    return sorted(pool, key=lambda b: (known_dead(b), recently_busy(b)))
 
 
 def failover_accounts(pool, first):
     """전환할 계정 차례. 주문팀은 끝까지 처리: 풀을 다 돌아도 혼잡이면 처음 계정까지 넣어 다시(1시간까지)."""
     yield from healthy_first(pool)
     if not CONV_KEY:
+        # 12-13 최종 검증: 살아 있는 계정이 혼잡으로만 실패했으면(나머지는 소진·막힘) 그 계정을 medium으로 한 번 더(비상 단계 전에)
+        again = [b for b in dict.fromkeys([str(first)] + [str(x) for x in pool])
+                 if CAUSES.get(b) == "agent_server_busy" and not known_dead(b)]
+        yield from again[:1]
         return
     everyone = list(dict.fromkeys([str(first)] + [str(b) for b in pool]))
     deadline = time.monotonic() + ORDER_RETRY_FOR
@@ -529,7 +563,7 @@ def mark_copilot(exhausted, reset=""):
         import datetime as _dt
         epoch = _dt.datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp() if reset else time.time() + 3600
         COPILOT_QUOTA.parent.mkdir(parents=True, exist_ok=True)
-        COPILOT_QUOTA.write_text(json.dumps({"at": time.time(), "exhausted": exhausted, "reset": reset, "reset_epoch": epoch}))
+        atomic_write(COPILOT_QUOTA, json.dumps({"at": time.time(), "exhausted": exhausted, "reset": reset, "reset_epoch": epoch}))
     except (OSError, ValueError):
         pass
 HQ_CLAUDE_QUOTA = COPILOT_QUOTA.parent / "hq-claude-quota.json"
@@ -547,13 +581,229 @@ def hq_claude_exhausted():
 def mark_hq_claude_quota():
     try:
         HQ_CLAUDE_QUOTA.parent.mkdir(parents=True, exist_ok=True)
-        HQ_CLAUDE_QUOTA.write_text(json.dumps({"at": time.time(), "until": time.time() + HQ_CLAUDE_SKIP_S}))
+        atomic_write(HQ_CLAUDE_QUOTA, json.dumps({"at": time.time(), "until": time.time() + HQ_CLAUDE_SKIP_S}))
     except OSError:
         pass
 
 
+# 2026-12-12 사용자 비상 순서(Z655): Gemini → agy GPT → agy Claude → Copilot GPT → Claude(<메일>, Claude Code `claude-sub`).
+# 단계마다 자가 전환(한 실행 안에서 다음 단계로), 자가 복구(실행마다 맨 위부터 다시 — ss_runtime, 한도 걸린 단계는 기록 시각까지 건너뜀).
+AGY_CLAUDE = None   # ss_runtime이 넣는 함수: Claude 한도가 남은 agy 계정 목록(Pro — <계정> 등)
+AGY_CLAUDE_MODEL = "claude-sonnet-5-5-high"
+CLAUDE_CLI = None   # ss_runtime이 넣는 값: Claude Code 실행 파일(claude-sub — <메일>) — CLAUDE_ACCOUNTS가 비었을 때만
+CLAUDE_CLI_MODEL = "claude-cli:sonnet"
+# 2026-12-14 사용자(Z663): "<메일> 클로드 계정도 붙도록 … 초기화가 임박한 계정을 우선 사용 … 둘 다 소진 시 코파일럿".
+# [(키, 실행 파일, 표시 이름)] — 키는 ss-claude-usage의 계정 키(main <홈 숨김 폴더>/, sub <홈 숨김 폴더>/).
+CLAUDE_ACCOUNTS = []
+CLAUDE_CLI_QUOTA = COPILOT_QUOTA.parent / "claude-cli-quota.json"
+CLAUDE_CLI_SKIP_S = 5 * 3600   # Claude 5시간 한도 — 걸리면 이만큼 건너뛰고 다시 시도(자가 복구)
+CLAUDE_QUOTA_TEXT = re.compile(r"usage limit|rate limit|limit reached|reached your|5-hour|weekly limit|out of extra usage|429", re.I)
+
+
+CLAUDE_USAGE = COPILOT_QUOTA.parents[2] / "state/claude-usage.json"
+
+
+def _claude_usage():
+    """ss-claude-usage(10분마다, 공식 /usage) → {키: 계정 정보}. 30분 넘게 오래됐으면 {}."""
+    try:
+        d = json.loads(CLAUDE_USAGE.read_text())
+        if time.time() - float(d.get("checked") or 0) > 1800:
+            return {}
+        return {a.get("key"): a for a in d.get("accounts") or []}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def claude_cli_exhausted(key="sub"):
+    """그 계정이 실행 실패로 남긴 한도 기록(5시간) 중이거나 공식 사용량 5시간·주간 99% 이상."""
+    try:
+        q = json.loads(CLAUDE_CLI_QUOTA.read_text())
+        until = q.get(key) if key in q else (q.get("until", 0) if key == "sub" else 0)   # 예전 형식 {"until"}은 서브 계정 것
+        if time.time() < float(until or 0):
+            return True
+    except (OSError, ValueError, TypeError):
+        pass
+    a = _claude_usage().get(key) or {}
+    try:
+        return any(float((a.get(k) or {}).get("used") or 0) >= 99 for k in ("session", "weekly"))
+    except (TypeError, ValueError):
+        return False
+
+
+def mark_claude_cli(seconds=CLAUDE_CLI_SKIP_S, key="sub"):
+    try:
+        try:
+            q = json.loads(CLAUDE_CLI_QUOTA.read_text())
+        except (OSError, ValueError):
+            q = {}
+        q.pop("until", None)
+        q[key] = time.time() + seconds
+        CLAUDE_CLI_QUOTA.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(CLAUDE_CLI_QUOTA, json.dumps(q))
+    except OSError:
+        pass
+
+
+def claude_accounts():
+    """쓸 수 있는 Claude 계정 [(키, 실행 파일, 표시 이름)] — 주간 초기화가 임박한 계정부터(Z663: 곧 초기화될 사용량부터 쓴다).
+    초기화 시각을 모르는 계정은 뒤로. 한도 기록·99% 이상은 뺀다."""
+    accs = list(CLAUDE_ACCOUNTS) or ([("sub", CLAUDE_CLI, "서브 계정")] if CLAUDE_CLI else [])
+    usage = _claude_usage()
+
+    def reset_key(a):
+        r = ((usage.get(a[0]) or {}).get("weekly") or {}).get("reset") or ""
+        return (0, r) if r else (1, "")
+    return [a for a in sorted(accs, key=reset_key) if not claude_cli_exhausted(a[0])]
+
+
+def _claude_account(model):
+    """'claude-cli:sonnet@main' → (모델, 키, 실행 파일, 표시 이름)."""
+    m = model.split(":", 1)[1] if ":" in model else "sonnet"
+    name, _, key = m.partition("@")
+    key = key or "sub"
+    for k, b, label in (list(CLAUDE_ACCOUNTS) or [("sub", CLAUDE_CLI, "서브 계정")]):
+        if k == key:
+            return name or "sonnet", k, b, label
+    return name or "sonnet", key, CLAUDE_CLI, key
+
+
+def claude_cli_run(item, db, conversation_id):
+    """Claude Code(서브 계정 <메일>, `claude-sub -p`)로 실행 — 비상 마지막 단계(Z655). 사원 작업 폴더에서, 같은 지시문·스킬 경로·
+    모델별 보충(model-skills/claude.md 경로)으로. 대화는 이어 쓰지 않는다(매번 새로). 한도 문구면 5시간 건너뛰기 표시 후 agent_quota."""
+    prompt = plain_prompt(build_prompt(item))
+    if OUTPUT_SCHEMA is not None:
+        prompt += "\n\n답은 다음 JSON 스키마에 맞는 JSON 하나만 출력하라(설명 없이): " + json.dumps(OUTPUT_SCHEMA, ensure_ascii=False)
+    prompt = plain_prompt(spill_prompt(prompt, item))
+    model, key, cli, label = _claude_account(MODEL)
+    env = dict(os.environ)
+    tools = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".local/bin")
+    if tools not in env.get("PATH", "").split(":"):
+        env["PATH"] = tools + ":" + env.get("PATH", "/usr/local/bin:/usr/bin:/bin")
+    env.pop("CLAUDE_CONFIG_DIR", None)   # 메인은 기본 <홈 숨김 폴더>/, 서브는 claude-sub가 서브 폴더를 넣는다
+    started = time.monotonic()
+    emit("progress", stage="working", text=f"비상 단계: Claude({model}, {label})로 실행합니다.")
+    try:
+        res = subprocess.run([str(cli), "-p", prompt, "--output-format", "json", "--model", model, "--dangerously-skip-permissions"],
+                             cwd=str(WORKSPACE), env=env, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("agent_timeout") from None
+    out = (res.stdout or "").strip()
+    try:
+        data = json.loads(out.splitlines()[-1]) if out else {}
+    except (ValueError, IndexError):
+        data = {}
+    text = str(data.get("result") or "").strip()
+    blob = text + " " + (res.stderr or "")[-2000:]
+    if res.returncode or data.get("is_error"):
+        if CLAUDE_QUOTA_TEXT.search(blob):
+            mark_claude_cli(key=key)
+            raise RuntimeError("agent_quota")
+        with open(STATE_DIR / "failures.log", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "request_id": item.get("request_id"), "backend": "claude-cli",
+                                 "model": model, "exit_code": res.returncode, "error": blob[:300]}, ensure_ascii=False) + "\n")
+        raise RuntimeError("agent_failed" if data else "agent_result_missing")
+    if not text:
+        raise RuntimeError("agent_empty_response")
+    if SLASH_REPLY.search(text):
+        raise RuntimeError("agent_failed")   # 명령어로 잘못 받아 일을 안 함 — 완료로 기록하지 않고 다음 단계로(Z660)
+    try:
+        u = data.get("usage") or {}
+        with USAGE_LOG.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"at": time.time(), "employee": WORKSPACE.name.replace("workspace-", "", 1), "request_id": item.get("request_id"),
+                                 "account": "claude-main" if key == "main" else "claude-sub", "model": MODEL, "status": "SUCCESS", "duration_s": round(time.monotonic() - started, 1),
+                                 "input_tokens": u.get("input_tokens"), "output_tokens": u.get("output_tokens"),
+                                 "cache_read_tokens": u.get("cache_read_input_tokens"),
+                                 "total_tokens": (u.get("input_tokens") or 0) + (u.get("output_tokens") or 0)}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+    return text, None, round(time.monotonic() - started, 3)
+
+
+EMERGENCY_START = ""   # ss_runtime: 실행 시작부터 비상 단계로 출발했으면 그 단계 이름(실패하면 그 다음 단계부터)
+# 2026-12-14 사용자(Z660): "코파일럿에게 작업을 맡기는건 사실상 효율성이 떨어지는것으로 판단하여 클로드로 변경" — Copilot 자리에 Claude(서브 계정).
+# Copilot은 Claude 서브 계정까지 한도일 때만 마지막 수단(일이 아예 멈추지 않게).
+TIER_ORDER = ("agy GPT", "agy Claude", "Claude", "Copilot")   # Z663: Claude = 메인·서브 중 초기화 임박한 계정부터
+
+
+EMERGENCY_NOTICE = COPILOT_QUOTA.parents[2] / "state/emergency-notice.json"
+EMERGENCY_NOTICE_EVERY = 3 * 3600
+
+
+def emergency_notice(label, text, **fields):
+    """비상 단계 전환 알림은 단계별로 사원 전체 3시간에 한 번(12-14 Z659: Gemini 전부 소진 7시간 동안 실행마다 34번).
+    처음 쓰는 단계(agy Claude → Copilot 등)는 바로 알린다. 진행 표시(emit)는 실행마다 그대로."""
+    path = Path(os.environ.get("SS_EMERGENCY_NOTICE") or EMERGENCY_NOTICE)   # 시험 설정(settings_test)은 임시 경로 — 운영 기록을 건드리지 않게
+    try:
+        st = json.loads(path.read_text())
+    except (OSError, ValueError):
+        st = {}
+    now = time.time()
+    if now - float(st.get(label) or 0) < float(os.environ.get("SS_EMERGENCY_NOTICE_EVERY") or EMERGENCY_NOTICE_EVERY):   # 단계별 3시간 한 번(사원마다 단계가 섞여도 반복 안 함)
+        return
+    st[label], st["_last"] = now, label
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(path, json.dumps(st))
+    except OSError:
+        pass
+    alert("gpt_emergency", "warn", text + " (같은 단계 알림은 3시간에 한 번)", **fields)
+
+
+def emergency_tiers(after="", tried=(), skip_model=None):
+    """Z655 비상 단계 목록 [(이름, 계정, 모델)] — after 다음 단계부터(skip_model을 주면 after 단계 안의 다른 계정부터 — Z663 Claude 두 계정).
+    한도 기록·남은 계정으로 지금 쓸 수 있는 것만(자가 복구: 매번 다시 계산)."""
+    start = (TIER_ORDER.index(after) + (0 if skip_model else 1)) if after in TIER_ORDER else 0
+    out = []
+    for name in TIER_ORDER[start:]:
+        if name == "agy GPT" and EMERGENCY_GPT:
+            out += [(name, a, EMERGENCY_MODEL) for a in EMERGENCY_GPT(list(tried))]
+        elif name == "agy Claude" and AGY_CLAUDE:
+            out += [(name, a, AGY_CLAUDE_MODEL) for a in AGY_CLAUDE(list(tried))]
+        elif name == "Copilot" and COPILOT_ESCALATE and not copilot_exhausted():
+            out.append((name, None, COPILOT_ESCALATE))
+        elif name == "Claude":
+            out += [(name, None, f"{CLAUDE_CLI_MODEL}@{k}") for k, _b, _l in claude_accounts()]
+    return [t for t in out if not skip_model or t[2] != skip_model]
+
+
+def run_tiers(item, db, ephemeral, tiers, why, last):
+    """비상 단계를 차례로 — 성공하면 (답, 대화, 시간), 모두 실패하면 마지막 오류를 올린다(자가 전환)."""
+    global MODEL, TOOLSETS
+    for label, acct, model in tiers:
+        MODEL = model
+        if label == "Copilot":
+            TOOLSETS = COPILOT_TOOLSETS or TOOLSETS
+        if acct and SWITCH_ACCOUNT:
+            SWITCH_ACCOUNT(acct)
+        where = f"agy-{acct} 계정 {model}" if acct else model
+        if model.startswith("claude-cli"):
+            label = f"Claude({_claude_account(model)[3]})"   # 계정별로 알림(3시간 한 번)
+        emit("progress", stage="quota", text=f"{why} — 비상 단계 {label}({where})로 다시 시도합니다.")
+        emergency_notice(label, f"{why} → 비상 단계 {label}({where})로 실행(12-14 사용자 순서: agy GPT → agy Claude → Claude(초기화 임박 계정부터) → 둘 다 소진 시 Copilot)",
+                         account=acct, model=model, request_id=item["request_id"])
+        item.pop("recent_turns", None)
+        current = None if (ephemeral or not acct) else resume_or_recap(db, item)
+        try:
+            return native_run(item, db, current)
+        except RuntimeError as again:
+            if str(again) not in set(FAILOVER_CAUSES) | {"agent_failed", "agent_result_missing", "agent_empty_response", "agent_timeout"}:
+                raise
+            if label == "Copilot" and str(again) == "agent_quota":
+                mark_copilot(True)
+            last = again
+    raise last
+
+
+SLASH_REPLY = re.compile(r"^\s*(Unknown (slash )?command|Unknown skill|Type /commands|/\S+ is not a (known|recognized) command)", re.I)
+
+
+def plain_prompt(prompt):
+    """Copilot(Hermes)·Claude Code는 '/'로 시작하는 입력을 명령어로 받는다(12-14 Z660: '/browser …' → "Unknown command" 답이 '완료'로 기록)."""
+    return ("작업 지시:\n" + prompt) if prompt.lstrip().startswith("/") else prompt
+
+
 HERMES_LOGS = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".hermes/profiles"
-HERMES_SESSION = re.compile(r"^\d{8}_\d{6}_[0-9a-f]{6}$")
+HERMES_SESSION = re.compile(r"^(?:\d{8}_\d{6}_[0-9a-f]{6}|local-[0-9a-f]{16,})$")   # 12-13: Hermes 새 형식 local-<hex>
 
 
 TOOLSETS = None   # ss_runtime이 승인 실행에서만 넣는 Hermes 도구 묶음(-t)
@@ -593,10 +843,10 @@ def copilot_run(item, db, conversation_id):
     환경 변수(COPILOT_GITHUB_TOKEN)로만 넘긴다(파일·로그에 남기지 않음, Hermes에 9/4 저장된 옛 토큰은 401)."""
     employee = WORKSPACE.name.replace("workspace-", "", 1)
     model = MODEL.split(":", 1)[1]
-    prompt = build_prompt(item)
+    prompt = plain_prompt(build_prompt(item))
     if OUTPUT_SCHEMA is not None:
         prompt += "\n\n답은 다음 JSON 스키마에 맞는 JSON 하나만 출력하라(설명 없이): " + json.dumps(OUTPUT_SCHEMA, ensure_ascii=False)
-    prompt = spill_prompt(prompt, item)
+    prompt = plain_prompt(spill_prompt(prompt, item))
     # 2026-11-01 Z389: Hermes(10-28 업데이트)가 게이트웨이로 실행하며 --run-budget을 거부(exit 2) — 시간 제한은 아래 감시 루프(TIMEOUT)가 한다.
     # Copilot 제공자는 github-copilot 플러그인으로 옮겨졌고, 게이트웨이는 실행 환경 변수의 토큰을 받지 않아 프로필 인증(auth add copilot)에 둔다.
     command = [HERMES_BIN, "-p", employee, "chat", "-q", prompt, "--oneshot", "--quiet", "--provider", "copilot", "-m", model,
@@ -701,6 +951,8 @@ def copilot_run(item, db, conversation_id):
             raise RuntimeError("agent_failed" if result else "agent_result_missing")
         if not text:
             raise RuntimeError("agent_empty_response")
+        if SLASH_REPLY.search(text):
+            raise RuntimeError("agent_failed")   # Z660: '/…'를 명령어로 받아 일을 안 함 — 완료로 기록하지 않는다
         return text, conversation_id, round(time.monotonic() - started, 3)
     finally:
         stop_process(proc)
@@ -728,7 +980,7 @@ def note_usage(item, result):
 
 def native_run(item, db, conversation_id):
     """실행 중 표시(업무 웹 실시간 구성도, 2026-10-22): 이 실행의 계정·모델을 LIVE_MARK로 남기고 끝나면 지운다(백업 전환 때마다 다시)."""
-    mark = LIVE_MARK(ACCOUNT if not MODEL.startswith("copilot:") else "copilot", MODEL, item.get("request_id")) if LIVE_MARK else None
+    mark = LIVE_MARK("copilot" if MODEL.startswith("copilot:") else "claude" if MODEL.startswith("claude-cli:") else ACCOUNT, MODEL, item.get("request_id")) if LIVE_MARK else None
     try:
         return _native_run(item, db, conversation_id)
     finally:
@@ -738,7 +990,17 @@ def native_run(item, db, conversation_id):
 
 def _native_run(item, db, conversation_id):
     if MODEL.startswith("copilot:"):
-        return copilot_run(item, db, conversation_id)
+        try:
+            return copilot_run(item, db, conversation_id)
+        except RuntimeError as error:
+            # 12-13 최종 검증: 저장된 옛 Hermes 대화(10-06 형식)를 이어 쓰다 exit 2 — 새 대화로 한 번 더(한도는 그대로 위로)
+            if not conversation_id or str(error) not in ("agent_failed", "agent_result_missing"):
+                raise
+            return copilot_run(item, db, None)
+    if MODEL.startswith("claude-cli:"):
+        return claude_cli_run(item, db, None)
+    if conversation_id and HERMES_SESSION.match(str(conversation_id)):
+        conversation_id = None   # Copilot(Hermes) 대화 번호는 agy에서 이어 쓸 수 없다(12-13: "conversation not found"로 대체 Gemini까지 실패)
     command = [
         AGENT_BIN, "--model", agy_model(MODEL), "--sandbox", *([] if SLASH_COMMANDS else ["--disable-slash-commands"]), "--mode",
         "accept-edits" if USER_DIRECTED and USER_DIRECTED(item) and AGENT_MODE == "plan" else AGENT_MODE,
@@ -903,11 +1165,16 @@ def _native_run(item, db, conversation_id):
                 raise RuntimeError("agent_model_renamed")
         if (code or not result or result.get("status") != "SUCCESS") and ACCOUNT_BLOCKED.search(
                 str((result or {}).get("error") or "") + buffers["stderr"].decode("utf-8", "ignore")[-4000:]):
-            alert("agy_account_blocked", "urgent", f"agy-{ACCOUNT} 계정이 Google 확인 대기로 막혔습니다(Eligibility check failed — 'Verify your account'). "
-                  "이 실행은 백업 계정으로 넘깁니다. 사용자 할 일: 그 Google 계정으로 로그인한 브라우저에서 확인을 마쳐 주세요(확인 링크는 Mason 알림·`ss-agy-usage "
-                  f"{ACCOUNT}` 출력). 확인 전까지 컨텍스트 감시기가 이 계정을 배정에서 뺍니다.", account=ACCOUNT, request_id=item.get("request_id"))
+            # 2026-12-10 Z648: <계정>이 15~20분 만에 저절로 풀리는 일시 막힘마다 실행에서 바로 긴급 알림(하루 7번) — 실행은 백업 계정으로 넘기고
+            # 기록만 남긴다. 알림은 감시(ops_watchdog)가 45분 넘게 이어질 때·1시간에 3번 넘게 실행이 막힐 때만.
+            try:
+                _bp = Path(__import__("pwd").getpwuid(os.getuid()).pw_dir) / "state/agy-blocked-runs.jsonl"   # 실제 홈(agy가 HOME을 바꿀 수 있음)
+                with _bp.open("a", encoding="utf-8") as _bf:
+                    _bf.write(json.dumps({"at": time.time(), "account": ACCOUNT, "request_id": item.get("request_id")}, ensure_ascii=False) + "\n")
+            except OSError:
+                pass
             raise RuntimeError("agent_account_blocked")
-        # GPT(비상)도 503 No capacity면 혼잡으로 본다 — 11-13 18:29 …6101: agy-77 GPT 503이 일반 실패로 분류돼 다음 GPT 계정(99)·자동 재시도 없이 끝남
+        # GPT(비상)도 503 No capacity면 혼잡으로 본다 — 11-13 18:29 …<번호>: agy-<계정> GPT 503이 일반 실패로 분류돼 다음 GPT 계정·자동 재시도 없이 끝남
         if (code or not result or result.get("status") != "SUCCESS") and (not MODEL.startswith("claude") or MODEL == EMERGENCY_MODEL) and LOG_BUSY.search(
                 str((result or {}).get("error") or "") + buffers["stderr"].decode("utf-8", "ignore")[-4000:]):
             raise RuntimeError("agent_server_busy")
@@ -988,7 +1255,9 @@ def run(item):
         if SWITCH_ACCOUNT and MODEL.startswith("gemini") and recently_busy(ACCOUNT):
             # 배정 계정에 최근 503·응답 정지(30분 '느림' 표시 포함)가 있으면 처음부터 오류 없는 계정으로(2026-11-04 사용자 "오류 없는 계정으로 자동으로").
             # 2026-11-06: 주문팀만 → 모든 Gemini 사원. Ava가 매 실행 혼잡한 88에서 시작해 몇 분 뒤 처음부터 다시(11-05 12시~ 24번, 작업함 2~3시간 밀림).
-            ok = [b for b in healthy_first(BACKUP_ACCOUNTS or []) if str(b) != str(ACCOUNT) and not recently_busy(b)]
+            # 12-13 최종 검증: 소진·막힘이 확인된 계정은 '오류 없는 계정'이 아니다 — 12-12 21:15 Ava가 한도 남은 유일한 <계정>(최근 혼잡)을 두고
+            # 막힌 99로 옮겨 시작 → 죽은 계정 7곳을 돈 뒤 Copilot으로(<계정>은 한 번도 시도 안 함). 살아 있는 후보가 없으면 주 계정 그대로.
+            ok = [b for b in healthy_first(BACKUP_ACCOUNTS or []) if str(b) != str(ACCOUNT) and not known_dead(b) and not recently_busy(b)]
             _had_ok_candidates = bool(ok)
             if ok:
                 emit("progress", stage="busy", text=f"agy-{ACCOUNT} 계정에 최근 Gemini 서버 혼잡이 있어 agy-{ok[0]} 계정으로 시작합니다.")
@@ -1004,7 +1273,7 @@ def run(item):
             # agy 모델 ID가 바뀜(2026-12-01 09:21 gemini-3.8-flash-* 사라짐 → 사원 실행 전부 실패). 새 ID로 바로 한 번 더.
             new = agy_model(MODEL)
             alert("run_failed", "warn", f"agy가 모델 {MODEL}을(를) 더 이상 받지 않아 같은 단계의 {new}로 바꿔 다시 실행합니다"
-                  f"(앞으로도 자동). 사용자 할 일: 없습니다. 인프라 확인: state/agy-model-map.json · `agy-88 models`",
+                  f"(앞으로도 자동). 사용자 할 일: 없습니다. 인프라 확인: state/agy-model-map.json · `agy-<계정> models`",
                   request_id=item["request_id"], model=new)
             item.pop("recent_turns", None)
             current = None if ephemeral else resume_or_recap(db, item)
@@ -1013,6 +1282,13 @@ def run(item):
                 failure = None
             except RuntimeError as again:
                 failure = again
+        if failure is not None and EMERGENCY_START:
+            # Z655: 시작부터 비상 단계(Gemini 모두 소진)로 출발했는데 실패 — Gemini 계정을 다시 돌지 않고 그 다음 단계부터
+            if MODEL.startswith("copilot:") and str(failure) == "agent_quota":
+                mark_copilot(True)
+            answer, conversation_id, duration = run_tiers(item, db, ephemeral, emergency_tiers(EMERGENCY_START, [str(ACCOUNT)], skip_model=MODEL),
+                                                          f"비상 단계 {EMERGENCY_START} 실패({failure})", failure)
+            failure = None
         if failure is not None and MODEL.startswith("copilot:") and (HQ_CLAUDE_FALLBACK or (COPILOT_FALLBACK and str(failure) != "agent_quota")):
             # 지휘본부 Copilot 실패(오류·시간 초과): 같은 요청을 한 번 더 — 12-03부터 agy Claude가 없어 Gemini(COPILOT_FALLBACK)로. 한도면 아래 단계가 처리
             nxt = HQ_CLAUDE_FALLBACK or COPILOT_FALLBACK
@@ -1048,21 +1324,22 @@ def run(item):
             pool = [b for b in pool if str(b) != str(ACCOUNT)]   # 이미 이 계정으로 돌고 있으면 다음 백업부터
             if str(error) not in FAILOVER_CAUSES or not SWITCH_ACCOUNT:
                 raise error
-            # 계정 사용량 한도·서버 혼잡(2026-10-20 88번 503): 백업 풀을 남은 사용량 많은 순으로 차례로(2026-10-09 '백업 계정 병행').
+            # 계정 사용량 한도·서버 혼잡(2026-10-20 <계정> 503): 백업 풀을 남은 사용량 많은 순으로 차례로(2026-10-09 '백업 계정 병행').
             # 대화 ID는 계정별이라 최근 기록 요약으로 이어받는다.
             # 한도(계정 주간 사용량 소진)와 서버 혼잡(Gemini 서버 503·응답 정지, 한도는 남음)은 알림 종류·문구를 나눈다(2026-10-20 사용자 지시).
             last = error
             CAUSES[str(ACCOUNT)] = str(error)
             first_account = ACCOUNT
             # 2026-11-13 사용자 지시 "계정 번갈아 바꿔도 안되면 모델을 낮추고 그래도 안되면 gpt로"(low는 빼고): 혼잡이면 medium으로
-            # 계정 한 바퀴 → 그래도 혼잡이면 아래 비상 GPT(주문 …6101: 계정만 75분 돌다 이행 작업이 끝남)
+            # 계정 한 바퀴 → 그래도 혼잡이면 아래 비상 GPT(주문 …<번호>: 계정만 75분 돌다 이행 작업이 끝남)
             busy_n, n_acc, done = 0, len({str(first_account), *(str(b) for b in pool)}), False
             for backup in failover_accounts(pool, first_account):
                 if str(last) == "agent_account_blocked":
                     emit("progress", stage="quota", text="모델 계정이 Google 확인 대기로 막혀 백업 계정으로 다시 시도합니다.")
                 elif str(last) == "agent_quota":
                     emit("progress", stage="quota", text="모델 계정 사용량 한도가 소진돼 백업 계정으로 다시 시도합니다.")
-                    alert("quota_failover", "warn", f"모델 계정 agy-{ACCOUNT} 사용량 한도 소진 → 백업 agy-{backup}로 전환",
+                    if not known_dead(ACCOUNT):   # Z649: 이미 소진으로 알려진 계정은 경고를 반복하지 않는다
+                      alert("quota_failover", "warn", f"모델 계정 agy-{ACCOUNT} 사용량 한도 소진 → 백업 agy-{backup}로 전환",
                           account=ACCOUNT, backup=backup, request_id=item["request_id"])
                 else:
                     busy_n += 1
@@ -1090,37 +1367,17 @@ def run(item):
             if not done:
                 # 2026-10-22 사용자 지시: 모든 계정의 Gemini가 사용량 한도 소진이면 비상용으로 각 계정의 GPT(Claude는 쓰지 않음)
                 # 2026-11-13 사용자 지시: 혼잡으로 medium까지 계정을 돌아도 안 되면 비상 모델로(GPT 사용량이 남은 계정)
-                all_quota = set(CAUSES.values()) == {"agent_quota"}
+                # 12-13 최종 검증: 막힘(Google 확인 대기 — <계정>)도 '쓸 수 없음'으로 소진과 같이 본다. 예전에는 소진+막힘이 섞이면
+                # 전부 소진도 혼잡도 아니어서 agy GPT·agy Claude 단계가 통째로 빠졌다. 비상 단계는 원인과 상관없이 같은 순서(Z655).
+                all_quota = set(CAUSES.values()) <= {"agent_quota", "agent_account_blocked"}
                 busy = "agent_server_busy" in CAUSES.values()
-                gpt = (EMERGENCY_GPT(list(CAUSES)) if EMERGENCY_GPT and all_quota else
-                       BUSY_GPT() if BUSY_GPT and busy else [])
-                why = "모든 계정 Gemini 사용량 한도 소진" if all_quota else "Gemini 서버 혼잡 — 계정 전환·medium 모두 실패"
-                for acct in gpt:
-                    MODEL = EMERGENCY_MODEL
-                    emit("progress", stage="quota" if all_quota else "busy", text=f"{why} — 비상 모델({MODEL})로 다시 시도합니다.")
-                    alert("gpt_emergency", "warn", f"{why} → 비상용 agy-{acct} 계정 {MODEL}로 실행",
-                          account=acct, model=MODEL, request_id=item["request_id"])
-                    SWITCH_ACCOUNT(acct)
-                    item.pop("recent_turns", None)
-                    current = None if ephemeral else resume_or_recap(db, item)
-                    try:
-                        answer, conversation_id, duration = native_run(item, db, current)
-                        break
-                    except RuntimeError as again:
-                        if str(again) not in FAILOVER_CAUSES:
-                            raise
-                        last = again
-                else:
-                    # 2026-11-13 사용자 지시 "gpt도 실패하면 코파일럿까지": Gemini·GPT가 모두 안 되면 Hermes Copilot(프로필에 Copilot 인증이 있는 사원만).
-                    # 이행 담당은 터미널 도구(ss-fulfill·ss-browse)와 모델별 보충 스킬(model-skills/copilot.md)로 돈다(ss_runtime).
-                    if not (COPILOT_ESCALATE and not copilot_exhausted()):
-                        raise last
-                    MODEL, TOOLSETS = COPILOT_ESCALATE, COPILOT_TOOLSETS or TOOLSETS
-                    emit("progress", stage="busy", text=f"Gemini로 실행하지 못해 비상용 Copilot({MODEL.split(':', 1)[1]})으로 다시 시도합니다.")
-                    alert("gpt_emergency", "warn", f"{why} → 비상용 Copilot({MODEL.split(':', 1)[1]})으로 실행(12-02 사용자 결정 — agy에는 GPT·Claude가 없음)",
-                          model=MODEL, request_id=item["request_id"])
-                    item.pop("recent_turns", None)
-                    answer, conversation_id, duration = native_run(item, db, None)
+                gpt = BUSY_GPT() if busy and BUSY_GPT else EMERGENCY_GPT(()) if EMERGENCY_GPT else []
+                why = ("모든 계정 Gemini 사용량 한도 소진" if set(CAUSES.values()) == {"agent_quota"} else
+                       "모든 계정 Gemini 사용 불가(한도 소진·Google 확인 대기)" if all_quota else "Gemini 서버 혼잡 — 계정 전환·medium 모두 실패")
+                # Z655→Z660 비상 순서: agy GPT → agy Claude → Claude(서브 계정) → Copilot(마지막 수단). 한 단계가 실패하면 다음 단계로(자가 전환).
+                # Gemini로 실패한 계정도 넘긴다 — agy의 Claude·GPT 묶음은 Gemini와 한도가 따로(12-13 최종 검증: list(CAUSES)를 넘겨 <계정> Claude가 늘 빠짐)
+                tiers = [("agy GPT", a, EMERGENCY_MODEL) for a in gpt] + emergency_tiers("agy GPT", ())
+                answer, conversation_id, duration = run_tiers(item, db, ephemeral, tiers, why, last)
         if ANSWER_RENDER:
             try:   # Z521: 반복 업무의 Slack 답은 코드가 고정 양식으로(사원 원문은 대화 기록에 남는다)
                 answer = ANSWER_RENDER(item, answer) or answer
@@ -1152,7 +1409,7 @@ def run(item):
         if reason == "agent_quota":
             alert("all_quota", "urgent", f"주 계정과 백업 풀 계정이 모두 모델 사용량 한도에 걸려 요청을 처리하지 못했습니다(마지막 시도 {ACCOUNT}번 계정). "
                   "계정별 초기화 시각은 업무 웹 'AI 사원·모델'에 있습니다. "
-                  + ("정기 업무는 다음 회차에 다시 시도합니다. 사용자 할 일: 없습니다(비상용 GPT도 남은 계정이 없거나 한도 — Claude로는 바꾸지 않습니다)."
+                  + ("정기 업무는 다음 회차에 다시 시도합니다. 사용자 할 일: 없습니다(비상 단계 agy GPT·agy Claude·Copilot GPT·Claude 서브 계정까지 모두 한도 — 한도가 풀린 단계부터 다음 실행에 자동 복구)."
                      if str(item["request_id"]).startswith("schedule:") else
                      "사용자 할 일: 초기화 뒤 같은 요청을 이 스레드에 다시 보내 주세요."),
                   account=ACCOUNT, request_id=item["request_id"])

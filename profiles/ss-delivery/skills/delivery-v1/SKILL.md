@@ -1,9 +1,9 @@
 ---
-name: key-delivery-v1
+name: delivery-v1
 description: 준비된 상품 코드를 고객에게 전달하고 전달 기록을 남기는 절차
 ---
 
-# key-delivery-v1 — 공개 요약
+# delivery-v1 — 공개 요약
 
 > 이 스킬은 주문 이행 절차가 드러나는 영업비밀이라 절차 본문을 공개하지 않는다. 아래는 목적·입출력·경계만 정리한 공개 요약이다.
 

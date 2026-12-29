@@ -4,4 +4,4 @@
 
 | 스킬 | 공개 범위 |
 |---|---|
-| [`key-delivery-v1`](key-delivery-v1/SKILL.md) | 공개 요약 |
+| [`delivery-v1`](delivery-v1/SKILL.md) | 공개 요약 |

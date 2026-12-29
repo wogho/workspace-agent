@@ -18,6 +18,7 @@
 import base64
 import binascii
 import json
+from pathlib import Path
 import os
 import re
 import shutil
@@ -32,6 +33,7 @@ from socketserver import ThreadingMixIn
 import ss_live
 from ss_accounts import EMERGENCY_MODEL, account_for, agent_bin, backups_for, emergency_gpt
 from ss_alert import emit as alert
+from ss_atomic import write_text as atomic_write   # Z720 상태 파일 안전 저장
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SMARTSTORE_AGY_PROXY_PORT", "11435"))
@@ -47,6 +49,12 @@ MODELS = [   # 2026-12-01: agy에 남은 모델은 Gemini 4 Hydrogen뿐(3.x Flas
 MODEL_ALIASES = {"claude-sonnet-4.6": "claude-sonnet-4-6", "claude-opus-4.6": "claude-opus-4-6-thinking",
                  "gpt-oss-120b": "gpt-oss-120b-medium"}
 QUOTA_PATTERN = re.compile(r"quota|rate.?limit|resource.?exhausted|too many requests|\b429\b", re.I)
+GEMINI_USAGE_LIMIT = re.compile(r"resource.?exhausted|quota.{0,80}(?:limit|exhaust|exceed)|(?:usage|weekly) limit|too many requests", re.I)
+CLAUDE_USAGE_LIMIT = re.compile(r"usage limit|weekly limit|5[- ]hour limit|out of extra usage|usage quota|quota (?:has been )?(?:exhausted|exceeded)", re.I)
+CLAUDE_AUTH_ERROR = re.compile(r"not logged in|login required|authentication failed|unauthorized|oauth.{0,30}(?:expired|invalid)|invalid (?:api )?key", re.I)
+CLAUDE_FAILURE_LABELS = {"usage_limit": "Claude 사용량 한도 응답", "auth_error": "Claude 인증 오류", "timeout": "시간 초과",
+                         "empty_response": "빈 응답", "execution_error": "실행 오류", "unavailable": "실행 파일 또는 사용량 근거 없음",
+                         "mixed": "복합 실패", "gemini_not_usage_limit": "Claude 한도는 확인됐지만 Gemini 사용량 한도는 미확정"}
 ANSI = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 _locks, _locks_guard = {}, threading.Lock()
 # agy는 자체 에이전트라 계정 전역 지침(GEMINI.md)에 따라 홈 폴더를 뒤지며 수십 번 모델을 부를 수 있다.
@@ -61,6 +69,20 @@ NO_BUILTIN_TOOLS = ("## 응답 규칙\n"
 def account_lock(account):
     with _locks_guard:
         return _locks.setdefault(account, threading.BoundedSemaphore(PER_ACCOUNT_CONCURRENCY))
+
+
+def known_dead(account):
+    """ss-agy-usage(10분)로 막힘이거나 Gemini 주간 0%로 확인된 계정(30분 안 값) — 경고 반복 방지용(Z658)."""
+    try:
+        a = json.loads(Path(os.path.expanduser("state/agy-usage.json")).read_text())["accounts"][str(account)]
+    except (OSError, ValueError, KeyError):
+        return False
+    if a.get("blocked"):
+        return True
+    if time.time() - float(a.get("last_ok") or 0) > 1800:
+        return False
+    return any(b.get("window") == "weekly" and b.get("remaining_fraction") is not None and float(b["remaining_fraction"]) <= 0
+               for g in a.get("groups") or [] if "gemini" in str(g.get("name", "")).lower() for b in g.get("buckets") or [])
 
 
 def log(**fields):
@@ -207,6 +229,155 @@ def parse_tool_reply(text):
     return str(data.get("content") or ""), calls, True
 
 
+HOME_REAL = Path(__import__("pwd").getpwuid(os.getuid()).pw_dir)
+CLAUDE_USAGE = HOME_REAL / "state/claude-usage.json"
+CLAUDE_QUOTA = HOME_REAL / ".cache/smartstore/claude-cli-quota.json"   # 사원 실행(ss_conversation)과 같은 계정별 한도 기록
+CLAUDE_BINS = (("main", HOME_REAL / ".local/bin/claude"), ("sub", HOME_REAL / ".local/bin/claude-sub"))
+NOTICE = HOME_REAL / "state/proxy-emergency-notice.json"
+
+
+class Simple:
+    returncode = 0
+    stdout = stderr = ""
+
+
+def _claude_usage():
+    """최근 30분 안에 확인된 공식 Claude 사용량만 계정별로 돌려준다."""
+    try:
+        data = json.loads(CLAUDE_USAGE.read_text())
+        if time.time() - float(data.get("checked") or 0) > 1800:
+            return {}
+        return {a.get("key"): a for a in data.get("accounts") or []}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def claude_accounts():
+    """Z670: 쓸 수 있는 Claude 계정(main·sub) — 주간 초기화가 임박한 계정부터, 5시간·주간 99% 이상·한도 기록 중이면 뺌(사원 실행 Z663과 같은 규칙)."""
+    usage = _claude_usage()
+    try:
+        marks = json.loads(CLAUDE_QUOTA.read_text())
+    except (OSError, ValueError):
+        marks = {}
+    out = []
+    for key, b in CLAUDE_BINS:
+        a = usage.get(key) or {}
+        if not b.exists() or time.time() < float(marks.get(key) or (marks.get("until", 0) if key == "sub" else 0) or 0):
+            continue
+        if any(float((a.get(k) or {}).get("used") or 0) >= 99 for k in ("session", "weekly")):
+            continue
+        out.append(((0, (a.get("weekly") or {}).get("reset") or "") if (a.get("weekly") or {}).get("reset") else (1, ""), key, b))
+    return [(k, b) for _r, k, b in sorted(out)]
+
+
+def classify_claude_failure(stdout="", stderr="", returncode=0, data=None, timed_out=False, process_error=False):
+    """Claude CLI 실패를 제한된 범주로만 분류한다. 원문은 반환·저장하지 않는다."""
+    if timed_out:
+        return "timeout"
+    if process_error:
+        return "execution_error"
+    data = data if isinstance(data, dict) else {}
+    result = str(data.get("result") or "")
+    detail = " ".join(str(data.get(k) or "") for k in ("error", "message"))
+    failure_text = "\n".join((result, detail, str(stderr or "")))
+    if CLAUDE_USAGE_LIMIT.search(failure_text):
+        return "usage_limit"
+    if CLAUDE_AUTH_ERROR.search(failure_text):
+        return "auth_error"
+    if not str(stdout or "").strip() and not str(stderr or "").strip():
+        return "empty_response"
+    if isinstance(data, dict) and not result.strip() and str(stdout or "").strip():
+        return "empty_response"
+    return "execution_error"
+
+
+def mark_claude_quota(key):
+    """명시적인 Claude 사용량 한도 응답만 5시간 건너뛰기 기록으로 남긴다."""
+    try:
+        marks = json.loads(CLAUDE_QUOTA.read_text())
+    except (OSError, ValueError):
+        marks = {}
+    marks.pop("until", None)
+    marks[key] = time.time() + 5 * 3600
+    try:
+        CLAUDE_QUOTA.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(CLAUDE_QUOTA, json.dumps(marks))
+    except OSError:
+        pass
+
+
+def all_claude_quota_confirmed():
+    """모든 설정 계정의 실행 파일과 최신 사용량/명시적 한도 기록이 실제 한도를 보여줄 때만 True."""
+    if not CLAUDE_BINS or any(not binary.exists() for _key, binary in CLAUDE_BINS):
+        return False
+    usage = _claude_usage()
+    try:
+        marks = json.loads(CLAUDE_QUOTA.read_text())
+    except (OSError, ValueError):
+        marks = {}
+    for key, _binary in CLAUDE_BINS:
+        until = marks.get(key) if key in marks else (marks.get("until", 0) if key == "sub" else 0)
+        try:
+            marked = time.time() < float(until or 0)
+            account = usage.get(key) or {}
+            usage_limited = any(float((account.get(window) or {}).get("used") or 0) >= 99
+                                for window in ("session", "weekly"))
+        except (TypeError, ValueError):
+            return False
+        if not marked and not usage_limited:
+            return False
+    return True
+
+
+def run_claude(key, binpath, prompt, workdir, json_schema):
+    """Claude Code(-p, 도구 없이 답만)로 한 번 — (응답, 실패 범주). 실패 원문은 보존하지 않는다."""
+    if json_schema:
+        prompt += "\n\n답은 다음 JSON 스키마에 맞는 JSON 하나만 출력하라(설명·코드 블록 없이): " + json.dumps(json_schema, ensure_ascii=False)
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    env["PATH"] = str(HOME_REAL / ".local/bin") + ":" + env.get("PATH", "/usr/bin:/bin")
+    try:
+        r = subprocess.run([str(binpath), "-p", prompt if not prompt.lstrip().startswith("/") else "질문:\n" + prompt,
+                            "--output-format", "json", "--model", "sonnet"], cwd=workdir, env=env,
+                           capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, "timeout"
+    except OSError:
+        return None, "execution_error"
+    stdout = (r.stdout or "").strip()
+    try:
+        data = json.loads(stdout.splitlines()[-1]) if stdout else {}
+        if not isinstance(data, dict):
+            data = {}
+    except (ValueError, IndexError):
+        data = {}
+    text = str(data.get("result") or "").strip()
+    if r.returncode or data.get("is_error") or not text:
+        failure = classify_claude_failure(stdout, r.stderr, r.returncode, data)
+        if failure == "usage_limit":
+            mark_claude_quota(key)
+        return None, failure
+    u = data.get("usage") or {}
+    return {"status": "SUCCESS", "response": text, "num_turns": 1,
+            "usage": {"input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0),
+                      "total_tokens": (u.get("input_tokens") or 0) + (u.get("output_tokens") or 0)}}, None
+
+
+def notice_once(kind, severity, text, every=3 * 3600, **fields):
+    """같은 종류 알림은 3시간에 한 번(프록시는 요청마다 부르므로)."""
+    try:
+        st = json.loads(NOTICE.read_text())
+    except (OSError, ValueError):
+        st = {}
+    if time.time() - float(st.get(kind) or 0) < every:
+        return
+    st[kind] = time.time()
+    try:
+        atomic_write(NOTICE, json.dumps(st))
+    except OSError:
+        pass
+    alert(kind, severity, text, **fields)
+
+
 def run_agy(account, model, prompt, workdir, json_schema):
     cmd = [agent_bin(account), *EXTRA_FLAGS,
            "--model", model, "--output-format", "json", "--add-dir", workdir]
@@ -310,6 +481,7 @@ class Handler(BaseHTTPRequestHandler):
             elif fmt == "json_schema":
                 schema = (req.get("response_format", {}).get("json_schema") or {}).get("schema")
             tried, gpt_tried = [], []
+            gemini_usage_limits = {}
             while True:
                 lock = account_lock(account)
                 if not lock.acquire(timeout=TIMEOUT):
@@ -328,8 +500,10 @@ class Handler(BaseHTTPRequestHandler):
                 except json.JSONDecodeError:
                     result = {}
                 failed = res.returncode != 0 or not isinstance(result, dict) or result.get("status") != "SUCCESS"
-                # 2026-12-04: 계정 차단(Google 확인 필요, agy-77 'Eligibility check failed')도 백업 계정으로 — 한도와 같은 경로
+                # 2026-12-04: 계정 차단(Google 확인 필요, agy-<계정> 'Eligibility check failed')도 백업 계정으로 — 한도와 같은 경로
                 quota = failed and bool(QUOTA_PATTERN.search(out + err) or re.search(r"Eligibility check failed|not eligible for Antigravity", out + err, re.I))
+                if failed and model != EMERGENCY_MODEL:
+                    gemini_usage_limits[account] = bool(GEMINI_USAGE_LIMIT.search(out + err))
                 # 2026-10-22 사용자 지시: 모든 계정의 Gemini가 사용량 한도 소진이면 비상용으로 각 계정의 GPT(Claude는 쓰지 않음)
                 if model == EMERGENCY_MODEL:
                     gpt_tried.append(account)
@@ -343,6 +517,48 @@ class Handler(BaseHTTPRequestHandler):
                 if not backup:
                     gpt = emergency_gpt(model, tried) if quota else []
                     if not gpt:
+                        if quota and not tools:
+                            # Z670·CHG-065: Claude 실패를 사용량 한도·인증·실행·시간초과·빈 응답으로 분리한다.
+                            # 원시 프롬프트·stderr는 로그·알림에 남기지 않는다.
+                            claude_attempts = []
+                            claude_candidates = claude_accounts()
+                            for ckey, cbin in claude_candidates:
+                                got, failure = run_claude(ckey, cbin, prompt, workdir, schema)
+                                if got:
+                                    log(event="claude_fallback", account=f"claude-{ckey}", employee=employee)
+                                    notice_once("gpt_emergency", "warn", f"[프록시] 모든 계정 Gemini 사용 불가 → 코드 쪽 AI 확인을 Claude({'Claude 계정' if ckey == 'main' else 'Claude 계정'})로 처리"
+                                                "(12-14 사용자 순서, 같은 알림 3시간에 한 번)", employee=employee)
+                                    res, out, err, result = Simple(), json.dumps(got), "", got
+                                    account = f"claude-{ckey}"
+                                    break
+                                claude_attempts.append(failure or "execution_error")
+                            else:
+                                claude_all_quota = (all_claude_quota_confirmed()
+                                                    and all(f == "usage_limit" for f in claude_attempts))
+                                claude_all_quota = claude_all_quota or (
+                                    len(claude_candidates) == len(CLAUDE_BINS) and bool(claude_attempts)
+                                    and all(f == "usage_limit" for f in claude_attempts))
+                                gemini_all_quota = bool(tried) and all(gemini_usage_limits.get(a, False) for a in tried)
+                                if claude_all_quota and gemini_all_quota:
+                                    code, status = 429, "quota"
+                                    notice_once("all_quota", "warn", "[프록시] Gemini와 Claude의 사용량 한도가 모두 확인돼 코드 쪽 AI 확인이 실패했습니다 — 다음 회차에 다시 시도합니다. 사용자 할 일: 없습니다.",
+                                                employee=employee)
+                                    return self._error(429, "quota", "Confirmed Gemini and Claude usage limits; retry on the next scheduled check")
+                                if claude_all_quota and not gemini_all_quota:
+                                    failure_kind = "gemini_not_usage_limit"
+                                elif not claude_attempts:
+                                    failure_kind = "unavailable"
+                                else:
+                                    distinct = set(claude_attempts)
+                                    failure_kind = next(iter(distinct)) if len(distinct) == 1 else "mixed"
+                                log(event="claude_fallback_failed", failure=failure_kind)
+                                failure_label = CLAUDE_FAILURE_LABELS.get(failure_kind, "복합 실패")
+                                notice_once("proxy_claude_fallback_failed", "warn",
+                                            f"[프록시] Claude 대체 경로 실패({failure_label}). Gemini와 Claude의 사용량 한도가 모두 확인되지 않으면 한도 도달로 표시하지 않습니다. 다음 코드 확인 회차에 다시 시도합니다. 사용자 할 일: 없습니다.",
+                                            employee=employee, failure=failure_kind)
+                                code, status = 502, "claude_fallback_failed"
+                                return self._error(502, "claude_fallback_failed", "Claude fallback failed; retry on the next scheduled check")
+                            break
                         break
                     log(event="gpt_emergency", account=gpt[0], employee=employee)
                     alert("gpt_emergency", "warn", f"[프록시] 모든 계정 Gemini 사용량 한도 소진 → 비상용 agy-{gpt[0]} 계정 GPT({EMERGENCY_MODEL})로 실행",
@@ -350,8 +566,9 @@ class Handler(BaseHTTPRequestHandler):
                     model, account = EMERGENCY_MODEL, gpt[0]
                     continue
                 log(event="quota_failover", account=account, backup=backup, employee=employee)
-                alert("quota_failover", "warn", f"[프록시] 모델 계정 agy-{account} 사용량 한도 → 백업 agy-{backup}로 전환",
-                      account=account, backup=backup, employee=employee)
+                if not known_dead(account):   # 12-13 Z658: 이미 소진·막힘으로 알려진 계정은 경고를 반복하지 않는다(사원 실행 Z649와 같은 기준)
+                    alert("quota_failover", "warn", f"[프록시] 모델 계정 agy-{account} 사용량 한도 → 백업 agy-{backup}로 전환",
+                          account=account, backup=backup, employee=employee)
                 account = backup  # 사용량 한도: [backup] 계정으로 한 번 더
             text = result.get("response", "") if isinstance(result, dict) else ""
             usage = result.get("usage", {}) if isinstance(result, dict) else {}
@@ -361,9 +578,14 @@ class Handler(BaseHTTPRequestHandler):
                 detail = str(detail)[:500]
                 code = 429 if QUOTA_PATTERN.search(detail + err) else 502
                 status = "quota" if code == 429 else "agy_failed"
-                if code == 429:
-                    alert("all_quota", "urgent", f"[프록시] 모델 계정 사용량 한도(백업 포함 agy-{account})로 요청 실패. 몇 분 뒤 풀림",
-                          account=account, employee=employee)
+                if code == 429:   # Z670: Gemini·Claude 모두 안 될 때만, 3시간에 한 번(예전: 요청마다 '긴급 · 몇 분 뒤 풀림')
+                    if tools:   # 12-15 Z673: 도구 호출 요청(Hermes — Alex 보안 점검 등)은 Claude로 대신하지 않는다 — 'Claude까지 한도'라고 쓰던 것 정정
+                        notice_once("all_quota", "warn", f"[프록시] Gemini 모든 계정 한도 — 도구를 쓰는 Hermes 요청(사원 {employee or '없음 · 계정 경로 agy-' + str(account)})은 "
+                                    "Claude로 대신할 수 없어 실패합니다. Gemini 초기화 뒤 다음 예약에서 다시 돕니다(월 1회 점검은 놓칠 수 있어 감시가 따로 봅니다). 사용자 할 일: 없습니다.",
+                                    account=account, employee=employee)
+                    else:
+                        notice_once("all_quota", "warn", f"[프록시] Gemini 모든 계정과 Claude까지 한도라 코드 쪽 AI 확인(4차 확인·손해 확인 등)이 실패합니다 — "
+                                    "해당 확인은 다음 회차에 다시 합니다. 사용자 할 일: 없습니다.", account=account, employee=employee)
                 return self._error(code, status, f"agy-{account} failed: {detail}")
             if tools:
                 text, calls, parsed = parse_tool_reply(text)

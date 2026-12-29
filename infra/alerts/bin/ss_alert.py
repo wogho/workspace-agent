@@ -2,7 +2,7 @@
 """운영 알림 사건을 한 파일에 한 줄씩 남긴다. 전송은 ss_alert_watch.py가 n8n → Mason(Slack)으로 한다.
 
 사건을 남기는 쪽은 n8n이 꺼져 있어도 멈추지 않는다(파일에 쓰기만 한다).
-비밀번호·토큰·인증번호·게임 키·고객 정보는 넣지 않는다.
+비밀번호·토큰·인증번호·상품 전달 정보·고객 정보는 넣지 않는다.
 
 사용(셸): ss_alert.py <kind> <severity> "<내용>" [key=value ...]
   severity: info / warn / urgent

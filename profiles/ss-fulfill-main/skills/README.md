@@ -7,5 +7,5 @@
 | [`fulfillment-handoff`](fulfillment-handoff/SKILL.md) | 공개 요약 |
 | [`fulfillment-order-v1`](fulfillment-order-v1/SKILL.md) | 공개 요약 |
 | [`fulfillment-v1`](fulfillment-v1/SKILL.md) | 공개 요약 |
-| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
+| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`ss-browser-lease`](../../_shared/skills/ss-browser-lease/SKILL.md) | 공개 요약 · 공용(여러 사원) |

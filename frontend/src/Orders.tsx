@@ -65,7 +65,7 @@ export default function Orders() {
           </tbody>
         </table>
       </div>
-      <p className="foot muted small">공개 계약은 주문 식별자·고객정보·외부 채널 식별자·키 원문을 반환하지 않습니다. 처리 버튼과 원본 응답은 운영 화면에서만 제공합니다.</p>
+      <p className="foot muted small">공개 계약은 주문 식별자·고객정보·외부 채널 식별자·전달 정보 원문을 반환하지 않습니다. 처리 버튼과 원본 응답은 운영 화면에서만 제공합니다.</p>
     </main>
   );
 }

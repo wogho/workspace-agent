@@ -50,7 +50,7 @@ decide는 바로 그 상품을 다시 반영한다(속성·태그·브랜드 조
 - **순위 하락**(카테고리 순위 7일 안 100위·30% 이상 하락, 4,000위 밖 이탈, 키워드 하락·이탈): `--cause`는 아래 중 하나.
   | cause | 이렇게 판단 | 보통 조치 |
   |---|---|---|
-  | `PRICE` | `exposed_price`(등록가−500원 쿠폰 = 네이버에 보이는 값)가 `competitor_lowest`보다 높다 — 우리가 최저가가 아님 | `price_review` |
+  | `PRICE` | `exposed_price`(등록가<금액> 쿠폰 = 네이버에 보이는 값)가 `competitor_lowest`보다 높다 — 우리가 최저가가 아님 | `price_review` |
   | `STOCK` | 기간 안에 품절(`stock_zero_since`)이 있었다 | `none`(재입고되면 회복) |
   | `INFO` | `attributes_missing`이 참이거나 태그가 비었다 | 빠진 속성·태그 `attr`·`tag_add` |
   | `NEW_DECAY` | `first_ranked`가 14일 안이고 처음부터 꾸준히 내려간다 — 신규 상품 가산점이 빠지는 자연 하락 | `none` |

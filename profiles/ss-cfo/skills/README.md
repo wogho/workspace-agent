@@ -5,13 +5,13 @@
 | 스킬 | 공개 범위 |
 |---|---|
 | [`cfo-finance-command`](cfo-finance-command/SKILL.md) | 본문 공개 |
-| [`cfo-profit-strategy`](cfo-profit-strategy/SKILL.md) | 본문 공개 |
+| [`cfo-profit-strategy`](cfo-profit-strategy/SKILL.md) | 공개 요약 |
 | [`commerce-margin-audit`](commerce-margin-audit/SKILL.md) | 본문 공개 |
 | [`commerce-margin-calculator`](commerce-margin-calculator/SKILL.md) | 본문 공개 |
 | [`competitor-news-monitor`](competitor-news-monitor/SKILL.md) | 본문 공개 |
 | [`finance-tax-helper`](finance-tax-helper/SKILL.md) | 본문 공개 |
 | [`finance-variance-analysis`](finance-variance-analysis/SKILL.md) | 본문 공개 |
-| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
+| [`margin-calc-v1`](../../_shared/skills/margin-calc-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
 | [`product-portfolio-strategy`](../../_shared/skills/product-portfolio-strategy/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`product-price-monitor`](product-price-monitor/SKILL.md) | 본문 공개 |
 | [`smartstore-cfo-advisor`](smartstore-cfo-advisor/SKILL.md) | 본문 공개 |

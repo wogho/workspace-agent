@@ -3,7 +3,7 @@ import { api, Calc, won } from "./api";
 
 const RATE_LABEL: Record<string, string> = {
   sales_fee: "판매 수수료", vat_reserve: "부가세 예비", income_tax_reserve: "소득세·지방세 예비",
-  refund_loss: "환불·키 오류 손실", overseas_payment_fee: "해외결제 수수료",
+  refund_loss: "환불·상품 오류 손실", overseas_payment_fee: "해외결제 수수료",
 };
 
 export default function Calculator() {

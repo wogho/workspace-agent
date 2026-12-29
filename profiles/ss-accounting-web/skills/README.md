@@ -4,10 +4,10 @@
 
 | 스킬 | 공개 범위 |
 |---|---|
-| [`accounting-documents`](accounting-documents/SKILL.md) | 본문 공개 |
-| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 본문 공개 · 공용(여러 사원) |
-| [`card-expense-import`](card-expense-import/SKILL.md) | 본문 공개 |
-| [`deposit-match`](deposit-match/SKILL.md) | 본문 공개 |
+| [`accounting-documents`](accounting-documents/SKILL.md) | 공개 요약 |
+| [`accounting-web-v1`](../../_shared/skills/accounting-web-v1/SKILL.md) | 공개 요약 · 공용(여러 사원) |
+| [`card-expense-import`](card-expense-import/SKILL.md) | 공개 요약 |
+| [`deposit-match`](deposit-match/SKILL.md) | 공개 요약 |
 | [`ledger-core`](../../_shared/skills/ledger-core/SKILL.md) | 본문 공개 · 공용(여러 사원) |
 | [`month-close`](month-close/SKILL.md) | 본문 공개 |
 | [`refund-adjustment`](../../_shared/skills/refund-adjustment/SKILL.md) | 본문 공개 · 공용(여러 사원) |
